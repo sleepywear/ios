@@ -67,6 +67,7 @@ struct SyncStatusBar: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
                     glyph.frame(width: 15, height: 15)
+                        .animation(.smooth, value: store.isBusy)
                     Eyebrow(text, color: failed ? Theme.text1 : Theme.text2)
                         .lineLimit(2)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -100,7 +101,7 @@ struct SyncStatusBar: View {
 
     @ViewBuilder private var glyph: some View {
         switch store.activity {
-        case .working: SpinnerArc()
+        case .working: SyncBand(lineWidth: 1.6, progress: store.syncProgress).transition(.scale.combined(with: .opacity))
         case .failed: Image(systemName: "exclamationmark.triangle").font(.system(size: 12)).foregroundStyle(Theme.text1)
         case .idle: Image(systemName: "checkmark.circle").font(.system(size: 12)).foregroundStyle(Theme.text2)
         }
@@ -153,19 +154,69 @@ struct SampleDataBanner: View {
     }
 }
 
-/// A quarter arc that turns, for work under way.
-struct SpinnerArc: View {
+/// The band while the ring syncs: progress fills it clockwise from the top, a comet with a fading tail
+/// laps it, and with `pulses` on, rings spread out from it like readings leaving the ring.
+/// `radius` is the band's centreline; nil fits the band to the frame.
+struct SyncBand: View {
+    var lineWidth: CGFloat
+    var progress: Double?
+    var radius: CGFloat?
+    var pulses = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var turning = false
 
     var body: some View {
-        Circle().trim(from: 0, to: 0.25)
-            .stroke(Theme.text2, style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
-            .padding(2)
-            .rotationEffect(.degrees(turning && !reduceMotion ? 360 : 0))
-            .animation(reduceMotion ? nil : .linear(duration: 1.1).repeatForever(autoreverses: false), value: turning)
-            .onAppear { turning = true }
-            .accessibilityHidden(true)
+        TimelineView(.animation(paused: reduceMotion)) { timeline in
+            let t = timeline.date.timeIntervalSinceReferenceDate
+            Canvas { context, size in
+                let center = CGPoint(x: size.width / 2, y: size.height / 2)
+                let outer = min(size.width, size.height) / 2
+                let r = radius ?? outer - lineWidth
+                let top = -Double.pi / 2
+                func circle(_ r: CGFloat) -> Path {
+                    Path(ellipseIn: CGRect(x: center.x - r, y: center.y - r, width: r * 2, height: r * 2))
+                }
+                func arc(_ a0: Double, _ a1: Double) -> Path {
+                    Path { $0.addArc(center: center, radius: r, startAngle: .radians(a0), endAngle: .radians(a1), clockwise: false) }
+                }
+
+                if pulses && !reduceMotion {
+                    for i in 0..<3 {
+                        let phase = (t / 2.4 + Double(i) / 3).truncatingRemainder(dividingBy: 1)
+                        let spread = 1 - (1 - phase) * (1 - phase)
+                        context.stroke(circle(r + (outer - r) * spread),
+                                       with: .color(Theme.text1.opacity(0.28 * (1 - phase))), lineWidth: 1)
+                    }
+                }
+
+                context.stroke(circle(r), with: .color(Theme.track), lineWidth: lineWidth)
+                if let progress, progress > 0 {
+                    context.stroke(arc(top, top + 2 * .pi * min(progress, 1)), with: .color(Theme.text2),
+                                   style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                }
+
+                // The comet surges and eases once a lap so it reads as alive rather than mechanical.
+                let lap = (t / 1.4).truncatingRemainder(dividingBy: 1)
+                let head = reduceMotion ? top : top + 2 * .pi * (lap + 0.06 * sin(2 * .pi * lap))
+                let segments = 18
+                let tail = Double.pi * 0.85
+                for k in 0..<segments {
+                    let fade = pow(1 - Double(k) / Double(segments), 1.8)
+                    context.stroke(arc(head - tail * Double(k + 1) / Double(segments), head - tail * Double(k) / Double(segments)),
+                                   with: .color(Theme.text1.opacity(fade)), lineWidth: lineWidth)
+                }
+                let tip = CGPoint(x: center.x + r * cos(head), y: center.y + r * sin(head))
+                context.drawLayer { glow in
+                    glow.addFilter(.blur(radius: lineWidth * 1.2))
+                    glow.fill(Path(ellipseIn: CGRect(x: tip.x - lineWidth * 1.4, y: tip.y - lineWidth * 1.4,
+                                                     width: lineWidth * 2.8, height: lineWidth * 2.8)),
+                              with: .color(Theme.text1.opacity(0.6)))
+                }
+                context.fill(Path(ellipseIn: CGRect(x: tip.x - lineWidth * 0.6, y: tip.y - lineWidth * 0.6,
+                                                    width: lineWidth * 1.2, height: lineWidth * 1.2)),
+                             with: .color(Theme.text1))
+            }
+        }
+        .accessibilityHidden(true)
     }
 }
 

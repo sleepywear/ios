@@ -18,7 +18,7 @@ struct RingScreen: View {
 
     private var deviceCard: some View {
         HStack(spacing: 14) {
-            RingMark(size: 56)
+            RingMark(size: 56, syncing: store.isBusy, progress: store.syncProgress, lastSync: store.lastSyncStats)
             VStack(alignment: .leading, spacing: 4) {
                 Text("Oura ring").font(.headline).foregroundStyle(Theme.text1)
                 HStack(spacing: 6) {

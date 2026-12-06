@@ -25,16 +25,61 @@ struct RingDiscoveryMark: View {
 }
 
 /// sleepywear's mark: a band on a rounded tile, the sibling of sleepypod's square.
+/// While `syncing`, the band runs the sync animation; when `lastSync` changes it blooms once.
 struct RingMark: View {
     var size: CGFloat = 48
+    var syncing = false
+    var progress: Double?
+    var lastSync: SyncStats?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private struct Bloom {
+        var scale = 1.0
+        var ripple = 1.0
+        var glow = 0.0
+    }
 
     var body: some View {
-        Circle().strokeBorder(Theme.text1, lineWidth: size * 0.057)
-            .frame(width: size * 0.48 + size * 0.057, height: size * 0.48 + size * 0.057)
-            .frame(width: size, height: size)
-            .background(Theme.card, in: RoundedRectangle(cornerRadius: size * 0.27, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: size * 0.27, style: .continuous).stroke(Theme.border1, lineWidth: 1))
-            .accessibilityHidden(true)
+        let line = size * 0.057
+        let band = size * 0.48 + line
+        let tile = RoundedRectangle(cornerRadius: size * 0.27, style: .continuous)
+        ZStack {
+            if syncing {
+                SyncBand(lineWidth: line, progress: progress, radius: (band - line) / 2, pulses: true)
+                    .transition(.opacity)
+            } else {
+                Circle().strokeBorder(Theme.text1, lineWidth: line)
+                    .frame(width: band, height: band)
+                    .transition(.opacity)
+            }
+        }
+        .keyframeAnimator(initialValue: Bloom(), trigger: lastSync) { content, bloom in
+            content.scaleEffect(reduceMotion ? 1 : bloom.scale)
+                .background {
+                    Circle().stroke(Theme.text1.opacity(reduceMotion ? 0 : bloom.glow), lineWidth: 1)
+                        .frame(width: band, height: band)
+                        .scaleEffect(bloom.ripple)
+                }
+        } keyframes: { _ in
+            KeyframeTrack(\.scale) {
+                CubicKeyframe(1.12, duration: 0.16)
+                SpringKeyframe(1, duration: 0.6, spring: .bouncy)
+            }
+            KeyframeTrack(\.ripple) {
+                LinearKeyframe(1, duration: 0.05)
+                CubicKeyframe(1.8, duration: 0.7)
+            }
+            KeyframeTrack(\.glow) {
+                LinearKeyframe(0.7, duration: 0.05)
+                CubicKeyframe(0, duration: 0.7)
+            }
+        }
+        .animation(.smooth(duration: 0.4), value: syncing)
+        .frame(width: size, height: size)
+        .background(Theme.card, in: tile)
+        .clipShape(tile)
+        .overlay(tile.stroke(Theme.border1, lineWidth: 1))
+        .accessibilityHidden(true)
     }
 }
 
