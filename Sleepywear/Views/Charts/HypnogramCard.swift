@@ -15,6 +15,7 @@ enum StageDrawing {
     /// Bars in four lanes (awake at the top, deep at the bottom), joined by thin risers where the stage changes.
     static func draw(_ segments: [StageSegment], in context: GraphicsContext, scale: TimeScale,
                      top: CGFloat, laneGap: CGFloat, barHeight: CGFloat, radius: CGFloat) {
+        let segments = binned(segments, scale: scale, width: 2)
         func center(_ stage: SleepStage) -> CGFloat {
             top + barHeight / 2 + CGFloat(SleepStage.display.firstIndex(of: stage) ?? 0) * laneGap
         }
@@ -32,6 +33,36 @@ enum StageDrawing {
     }
 }
 
+extension StageDrawing {
+    /// Stages at the chart's resolution: each `width`-point column takes the stage it holds longest. A long
+    /// night of 30-second steps would otherwise squeeze into slivers narrower than a pixel and read as a comb.
+    /// Only the drawing is binned; totals come from the segments themselves.
+    static func binned(_ segments: [StageSegment], scale: TimeScale, width: CGFloat) -> [StageSegment] {
+        var columns: [StageSegment] = []
+        var next = 0
+        var x = scale.x0
+        while x < scale.x1 {
+            let start = scale.date(at: x), end = scale.date(at: min(x + width, scale.x1))
+            x += width
+            while next < segments.count, segments[next].end <= start { next += 1 }
+            var held: [SleepStage: TimeInterval] = [:]
+            var index = next
+            while index < segments.count, segments[index].start < end {
+                let overlap = min(end, segments[index].end).timeIntervalSince(max(start, segments[index].start))
+                if overlap > 0 { held[segments[index].stage, default: 0] += overlap }
+                index += 1
+            }
+            guard let stage = held.max(by: { $0.value < $1.value })?.key else { continue }
+            if let last = columns.last, last.stage == stage, last.end == start {
+                columns[columns.count - 1] = StageSegment(stage: stage, start: last.start, end: end)
+            } else {
+                columns.append(StageSegment(stage: stage, start: start, end: end))
+            }
+        }
+        return columns
+    }
+}
+
 /// Sleep stages in four labelled lanes over the night, with the time spent in each beneath.
 struct HypnogramCard: View {
     let segments: [StageSegment]
@@ -41,6 +72,12 @@ struct HypnogramCard: View {
     var badge: String?
     var note = "The ring's estimate, in 30-second steps. It matches a sleep lab on about 4 of every 5 steps and on asleep vs awake about 9 of 10; brief wakes are the least reliable (Svensson 2024; Robbins 2024)."
     @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var zoom = ChartZoom()
+    @State private var width: CGFloat = 0
+
+    private static let laneGap: CGFloat = 32
+    private static let barHeight: CGFloat = 24
+    private static var plotBottom: CGFloat { barHeight + 3 * laneGap + 4 }
 
     private var totals: [(stage: SleepStage, seconds: Int)] {
         SleepStage.display.map { stage in
@@ -53,22 +90,41 @@ struct HypnogramCard: View {
             HStack {
                 Eyebrow(title).accessibilityAddTraits(.isHeader)
                 Spacer()
-                if let badge { Eyebrow(badge, color: Theme.text1) }
+                if zoom.isZoomed {
+                    ZoomResetButton(zoom: $zoom)
+                } else if let badge {
+                    Eyebrow(badge, color: Theme.text1)
+                }
             }
+            .frame(minHeight: 28)
             Canvas { context, size in
-                let scale = TimeScale(domain: domain, x0: 46, x1: size.width)
-                for tick in scale.ticks(everyHours: 2) {
-                    context.verticalLine(at: scale.x(tick), from: 0, to: 98, color: Theme.grid)
-                    context.draw(ChartText.axis(ChartText.hour(tick)), at: CGPoint(x: scale.x(tick), y: 106), anchor: .center)
+                let scale = TimeScale(domain: zoom.visible(domain), x0: 46, x1: size.width)
+                let bottom = Self.plotBottom
+                let ticks = scale.ticks(target: zoom.isZoomed ? 3 : 4)
+                for tick in ticks.dates {
+                    context.verticalLine(at: scale.x(tick), from: 0, to: bottom, color: Theme.grid)
+                    context.draw(ChartText.axis(ChartText.tick(tick, minutes: ticks.minutes)), at: CGPoint(x: scale.x(tick), y: bottom + 10), anchor: .center)
                 }
                 for (lane, stage) in SleepStage.display.enumerated() {
-                    let y = 10 + CGFloat(lane) * 26
+                    let y = Self.barHeight / 2 + CGFloat(lane) * Self.laneGap
                     context.horizontalLine(at: y, from: 46, to: size.width, color: Theme.grid)
                     context.draw(ChartText.label(stage.label), at: CGPoint(x: 0, y: y), anchor: .leading)
                 }
-                StageDrawing.draw(segments, in: context, scale: scale, top: 0, laneGap: 26, barHeight: 20, radius: 3)
+                var plot = context
+                plot.clip(to: Path(CGRect(x: 46, y: 0, width: size.width - 46, height: bottom)))
+                StageDrawing.draw(segments, in: plot, scale: scale, top: 0, laneGap: Self.laneGap, barHeight: Self.barHeight, radius: 4)
             }
-            .frame(height: 116)
+            .frame(height: Self.plotBottom + 20)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            .contentShape(Rectangle())
+            .chartZooming($zoom, plotX: 46, plotWidth: width - 46)
+            .onChange(of: domain) { zoom = ChartZoom() }
+            .accessibilityZoomAction { action in
+                withAnimation(.smooth) {
+                    zoom.scale = min(max(zoom.scale * (action.direction == .zoomIn ? 2 : 0.5), 1), ChartZoom.maxScale)
+                    zoom.center = zoom.clampedCenter
+                }
+            }
             .padding(.top, 12)
             .accessibilityElement()
             .accessibilityLabel("Sleep stages from \(Format.clock(domain.lowerBound)) to \(Format.clock(domain.upperBound)) in four lanes, top to bottom: awake, REM, light, deep")
