@@ -3,11 +3,13 @@ import SwiftUI
 @main
 struct SleepywearApp: App {
     @State private var store = RingStore()
+    @State private var stageModels = StageModelLibrary()
 
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environment(store)
+                .environment(stageModels)
                 .tint(Theme.text1)
         }
     }

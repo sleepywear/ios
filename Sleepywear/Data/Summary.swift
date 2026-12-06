@@ -95,6 +95,10 @@ struct Summary: Decodable, Sendable {
         var metrics: Metrics?
         var sleepScore: Score?
         var seriesT: Series?
+        /// The night on the ring's own clock, so the core can find its events again.
+        var startDs: Int64?
+        var endDs: Int64?
+        var capturedUnix: Int64?
 
         var id: Double { startUnix }
         var start: Date { Date(timeIntervalSince1970: startUnix) }
@@ -355,6 +359,8 @@ struct RingData: Sendable {
     var summary: Summary
     var hourly: HourlyHeart?
     var day = DayVitals()
+    /// Rules and model inputs for each night, keyed by `startUnix`.
+    var staging: [Double: NightStagingInputs] = [:]
 
     enum LoadError: LocalizedError {
         case core(String)
@@ -368,6 +374,7 @@ struct RingData: Sendable {
         var data = try decode(summary: summaryJson(dbPath: dbPath, tzOffset: offset),
                               hourly: hourlyHrJson(dbPath: dbPath, tzOffset: offset, days: 7))
         data.day = DayVitals.load(dbPath: dbPath)
+        data.staging = NightStagingInputs.load(dbPath: dbPath, nights: data.summary.nights)
         // The core's step and energy sums use a flat cadence, a fixed stride and a whole day of
         // resting energy; recount each day from the ring's minutes instead (see `ActivityMath`).
         let body = BodyProfile.load(dbPath: dbPath) ?? BodyProfile()

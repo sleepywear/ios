@@ -26,6 +26,7 @@ enum DemoData {
         var nights: [[String: Any]] = []
         var daily: [String: Any] = [:]
         var profile: [String: Any] = [:]
+        var staging: [Double: NightStagingInputs] = [:]
         // Night 3 is missing, and last night loses vitals for a stretch, so the hatching shows.
         for back in 0..<9 where back != 3 {
             let wakeDay = today.addingTimeInterval(Double(-back) * 86400)
@@ -47,11 +48,27 @@ enum DemoData {
                 return 2
             }
             let rhr = 47 + noise(3)
+            // What the core would hand a stager: the rules mostly agree with the ring, and each 5-minute epoch's
+            // beats run slow and steady in deep sleep, faster and more varied in REM and awake.
+            staging[start] = NightStagingInputs(
+                rules: stages.map { Double.random(in: 0...1, using: &generator) < 0.25 ? [2, 2, 3, 1][Int.random(in: 0...3, using: &generator)] : $0 },
+                epochs: stride(from: 0, to: stages.count - 9, by: 10).map { first in
+                    let stage = stages[first + 5]
+                    let (lift, spread, moving): (Double, Double, Double) = switch stage {
+                    case 1: (-4, 1.2, 0)
+                    case 3: (5, 4.5, 0)
+                    case 4: (12, 6, Double.random(in: 4...40, using: &generator))
+                    default: (0, 2.2, Double.random(in: 0...1, using: &generator) < 0.15 ? Double.random(in: 1...8, using: &generator) : 0)
+                    }
+                    return NightStagingInputs.Epoch(offsetS: Double(first) * 30, beats: 60, hrMean: rhr + 6 + lift + noise(2),
+                                                    hrStd: spread + abs(noise(1)), motion: moving)
+                })
             nights.append([
                 "wake_ymd": wakeDay.formatted(ymd), "start_unix": start, "end_unix": end,
                 "in_bed_h": (end - start) / 3600, "hrv_ms": (58 + noise(9)).rounded(), "rhr": rhr.rounded(),
                 "skin_temp": 34.6 + noise(0.4), "spo2_mean": 96, "breath_rate": 14.2 + noise(0.8),
-                "stages_full": stages, "efficiency": 91,
+                // Night 2 wasn't staged by the ring (a flat battery does this), so the estimates show.
+                "stages_full": back == 2 ? [] : stages, "efficiency": 91,
                 "metrics": ["asleep_min": (end - start) / 60 * 0.91, "sol_min": 8, "waso_min": 31, "awakenings": 3],
                 "sleep_score": ["score": (82 + noise(8)).rounded()],
                 "series_t": [
@@ -99,6 +116,7 @@ enum DemoData {
         ]
         var data = try RingData.decode(summary: String(decoding: JSONSerialization.data(withJSONObject: summary), as: UTF8.self),
                                        hourly: String(decoding: JSONSerialization.data(withJSONObject: ["hours": hours]), as: UTF8.self))
+        data.staging = staging
         // The last day outside of sleep: heart rate that rises with the day and dips at night,
         // the ring's HRV averages while still, movement in bursts, and an hour off for charging.
         let dayStart = nowUnix - 24 * 3600

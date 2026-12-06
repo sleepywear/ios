@@ -13,6 +13,9 @@ use oura_link::OuraClient;
 use oura_protocol::protocol::{feature, feature_mode};
 use tokio::sync::broadcast;
 
+mod staging;
+pub use staging::{night_staging_inputs_json, NightWindow};
+
 uniffi::setup_scaffolding!();
 oura_core::uniffi_reexport_scaffolding!();
 

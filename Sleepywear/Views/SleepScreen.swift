@@ -27,6 +27,11 @@ struct SleepScreen: View {
                 SleepRangeView(nights: nights, days: range.days)
             }
         }
+        // `-night N` opens N nights back, like `-tab`, for screenshots.
+        .onChange(of: nights.count, initial: true) {
+            let back = UserDefaults.standard.integer(forKey: "night")
+            if selectedNight == nil, back > 0, back < nights.count { selectedNight = nights[back].id }
+        }
     }
 }
 
@@ -117,16 +122,19 @@ struct NightView: View {
     let night: Summary.Night
     let nights: [Summary.Night]
     @Binding var selectedNight: Double?
+    @Environment(RingStore.self) private var store
 
     var body: some View {
         let segments = night.stageSegments
         let hasStages = !segments.isEmpty
         let baseline = SkinTemperature.baseline(before: night, in: nights)
+        let staging = store.data?.staging[night.startUnix]
         NightSummaryCard(night: night, hasStages: hasStages)
         if hasStages {
             HypnogramCard(segments: segments, domain: night.start...night.end)
         } else {
             StagesMissingCard(night: night)
+            if let staging { EstimatedStagesCard(night: night, inputs: staging) }
         }
         tiles(hasStages: hasStages, baseline: baseline)
         let lanes = lanes(baseline: baseline)
@@ -134,6 +142,7 @@ struct NightView: View {
             VitalsTimelineCard(title: "VITALS THROUGH THE NIGHT", lanes: lanes, domain: night.start...night.end, note: vitalsNote(lanes))
         }
         MovementCard(points: night.points(\.motion), domain: night.start...night.end)
+        if hasStages, let staging { StagingCheckCard(night: night, inputs: staging) }
     }
 
     private func tiles(hasStages: Bool, baseline: Double?) -> some View {

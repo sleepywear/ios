@@ -17,6 +17,7 @@ Mono eyebrows, grouped cards, Liquid Glass chrome).
 - Heart: latest reading, hourly range over 24 hours, the last day's heart rate, HRV, blood oxygen and movement, the raw pulse waveform, nightly resting HR and HRV trends
 - Activity: estimated steps, energy, intensity through the day
 - Ring: battery history, a switch for each measurement the ring can run, and a raw data browser (every event type, decoded fields, SQLite and research CSV export)
+- Sleep stage models: nights the ring didn't stage are estimated by built-in rules or a stage model (the bundled challenger, or your own sleepypod model imported in Settings), and every model is scored against the ring's own stages; see [docs/stage-models.md](docs/stage-models.md)
 - Every figure the app works out is checked against published studies, with sources in the app (Settings › Methods & sources); see [docs/evidence.md](docs/evidence.md)
 
 Not yet: background sync, Apple Health export, tests, App Store icon polish.

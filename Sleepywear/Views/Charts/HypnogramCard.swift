@@ -36,6 +36,10 @@ enum StageDrawing {
 struct HypnogramCard: View {
     let segments: [StageSegment]
     let domain: ClosedRange<Date>
+    var title = "STAGES"
+    /// Shown on the right of the title, e.g. "ESTIMATE".
+    var badge: String?
+    var note = "The ring's estimate, in 30-second steps. It matches a sleep lab on about 4 of every 5 steps and on asleep vs awake about 9 of 10; brief wakes are the least reliable (Svensson 2024; Robbins 2024)."
     @Environment(\.dynamicTypeSize) private var typeSize
 
     private var totals: [(stage: SleepStage, seconds: Int)] {
@@ -46,7 +50,11 @@ struct HypnogramCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Eyebrow("STAGES").accessibilityAddTraits(.isHeader)
+            HStack {
+                Eyebrow(title).accessibilityAddTraits(.isHeader)
+                Spacer()
+                if let badge { Eyebrow(badge, color: Theme.text1) }
+            }
             Canvas { context, size in
                 let scale = TimeScale(domain: domain, x0: 46, x1: size.width)
                 for tick in scale.ticks(everyHours: 2) {
@@ -81,7 +89,7 @@ struct HypnogramCard: View {
             }
             .padding(.top, 14)
             .accessibilityHidden(true)
-            ChartNote("The ring's estimate, in 30-second steps. It matches a sleep lab on about 4 of every 5 steps and on asleep vs awake about 9 of 10; brief wakes are the least reliable (Svensson 2024; Robbins 2024).")
+            ChartNote(note)
                 .padding(.top, 12)
         }
         .dataCard()

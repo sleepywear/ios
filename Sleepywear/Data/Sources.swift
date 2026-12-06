@@ -14,6 +14,8 @@ enum Source: String, CaseIterable, Identifiable, Sendable {
     case svensson2024, robbins2024, watson2015, smith2018
     // Activity
     case tudorLocke2020, piercy2018, byrne2005, frankenfield2005, schantz2022, kristiansson2023
+    // Sleep stage models
+    case walch2019
     // Pulse waveform
     case wolling2021, goda2024, jerve2024, elgendi2016
 
@@ -45,6 +47,7 @@ enum Source: String, CaseIterable, Identifiable, Sendable {
         case .frankenfield2005: "Frankenfield D et al. J Am Diet Assoc 2005;105(5):775–789."
         case .schantz2022: "Schantz P et al. Front Public Health 2022;10:911863."
         case .kristiansson2023: "Kristiansson E et al. BMC Med Res Methodol 2023;23:50."
+        case .walch2019: "Walch O. Motion and heart rate from a wrist-worn wearable and labeled sleep from polysomnography. PhysioNet 2019."
         case .wolling2021: "Wolling F, Wasala SM, Van Laerhoven K. IEEE EMBC 2021:1157–1163."
         case .goda2024: "Goda MÁ, Charlton PH, Behar JA. Physiol Meas 2024;45(4):045001."
         case .jerve2024: "Jerve FW, Hjelme DR, Kalvøy H, Allen J, Tronstad C. Sensors 2024;24(20):6505."
@@ -78,6 +81,7 @@ enum Source: String, CaseIterable, Identifiable, Sendable {
         case .frankenfield2005: "10.1016/j.jada.2005.02.005"
         case .schantz2022: "10.3389/fpubh.2022.911863"
         case .kristiansson2023: "10.1186/s12874-023-01868-x"
+        case .walch2019: "10.13026/hmhs-py35"
         case .wolling2021: "10.1109/EMBC46164.2021.9630955"
         case .goda2024: "10.1088/1361-6579/ad33a2"
         case .jerve2024: "10.3390/s24206505"

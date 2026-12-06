@@ -79,6 +79,7 @@ struct SettingsSheet: View {
                     if !store.isDemo {
                         section("YOU") { BodyProfileEditor() }
                     }
+                    section("SLEEP STAGE MODELS") { StageModelsSection() }
                     if store.isDemo {
                         section("SAMPLE DATA") {
                             Button {

@@ -11,6 +11,11 @@ build time; their source is not part of this repository:
 - **open_health** (`oura-core` crate) — https://github.com/Th0rgal/open_health — MIT License.
   The UniFFI surface over those crates, and the generated Swift bindings.
 
+The bundled sleep stage model (`Sleepywear/Resources/StageModel/`) comes from sleepypod. It was
+trained on "Motion and heart rate from a wrist-worn wearable and labeled sleep from
+polysomnography" (Walch, 2019), PhysioNet, ODC-By 1.0, https://doi.org/10.13026/hmhs-py35,
+after the method of ojwalch/sleep_classifiers (MIT License).
+
 Fonts: **IBM Plex Mono**, © IBM Corp., SIL Open Font License 1.1
 (`Sleepywear/Resources/Fonts/OFL.txt`).
 
