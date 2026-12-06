@@ -90,11 +90,12 @@ final class RingStore {
     }()
 
     init() {
-        keyHex = RingKeychain.load()
+        let saved = RingKeychain.load()
+        keyHex = saved?.keyHex
         #if DEBUG
         if DemoData.enabled { keyHex = keyHex ?? String(repeating: "0", count: 32) }
         #endif
-        serial = UserDefaults.standard.string(forKey: Self.serialDefaultsKey)
+        serial = saved?.serial ?? UserDefaults.standard.string(forKey: Self.serialDefaultsKey)
         Task { await refreshSnapshot() }
     }
 
@@ -104,7 +105,7 @@ final class RingStore {
     func pair() async {
         guard let report = await withRing("Installing a pairing key…", { try await $0.pair(existingKeyHex: nil) }) else { return }
         // Persist before anything else: this is the only copy of the key.
-        RingKeychain.save(report.keyHex)
+        RingKeychain.save(.init(keyHex: report.keyHex, serial: report.serial))
         keyHex = report.keyHex
         remember(serial: report.serial)
         unconfirmedKey = report.keyHex
@@ -115,7 +116,7 @@ final class RingStore {
     /// Returns false when the text is not a 16-byte hex key.
     func adopt(key: String) -> Bool {
         guard let normalised = Self.normalise(key: key) else { return false }
-        RingKeychain.save(normalised)
+        RingKeychain.save(.init(keyHex: normalised, serial: nil))
         keyHex = normalised
         return true
     }
@@ -150,7 +151,8 @@ final class RingStore {
         forget()
     }
 
-    /// Drops the key and the local data. The ring itself is untouched and stays locked to the old key.
+    /// Drops the key (on every device signed in to this iCloud account) and the local data.
+    /// The ring itself is untouched and stays locked to the old key.
     func forget() {
         RingKeychain.delete()
         keyHex = nil
@@ -211,8 +213,11 @@ final class RingStore {
 
     private func remember(serial: String) {
         guard !serial.isEmpty else { return }
+        let changed = self.serial != serial
         self.serial = serial
         UserDefaults.standard.set(serial, forKey: Self.serialDefaultsKey)
+        // Keep the serial beside the key in iCloud Keychain, so another iPhone knows which ring it opens.
+        if changed, let keyHex { RingKeychain.save(.init(keyHex: keyHex, serial: serial)) }
     }
 
     private func refreshSnapshot() async {

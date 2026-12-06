@@ -110,7 +110,7 @@ struct KeyBackupView: View {
                     Eyebrow("PAIRED · \(store.serial ?? "RING")")
                 }
                 Text("Save your pairing key").font(.largeTitle.weight(.semibold)).foregroundStyle(Theme.text1)
-                Text("This key is the only way to talk to your ring. The ring can't show it again, so if you lose it you'll need a factory reset. Keep a copy in your password manager.")
+                Text("This key is the only way to talk to your ring. The ring can't show it again, so if you lose it you'll need a factory reset. It is saved to your iCloud Keychain; keep a copy in your password manager too.")
                     .font(.callout).foregroundStyle(Theme.text2)
                     .fixedSize(horizontal: false, vertical: true)
             }

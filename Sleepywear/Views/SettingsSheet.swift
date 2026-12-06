@@ -42,6 +42,9 @@ struct SettingsSheet: View {
                                 }
                             }
                             .buttonStyle(.plain)
+                            Text("Kept in iCloud Keychain, end-to-end encrypted, so your other iPhones can use this ring without pairing again.")
+                                .font(.caption).foregroundStyle(Theme.text3)
+                                .padding(.horizontal, 16)
                         }
                     }
                     GroupedSection("DANGER") {
@@ -52,7 +55,7 @@ struct SettingsSheet: View {
                             }
                             .disabled(store.isBusy)
                             Button { confirmingForget = true } label: {
-                                SettingsRow("Forget this ring", subtitle: "Deletes the key and data from this iPhone only",
+                                SettingsRow("Forget this ring", subtitle: "Deletes the key from iCloud and the data from this iPhone",
                                             icon: "trash", iconColor: Theme.red, height: 60)
                             }
                             .disabled(store.isBusy)
@@ -94,7 +97,7 @@ struct SettingsSheet: View {
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("The ring stays locked to its key. Unless you have the key saved somewhere else, only a factory reset from the dock will get you back in.")
+                Text("This removes the key from iCloud Keychain on all your devices. The ring stays locked to that key, so unless you have it saved somewhere else, only a factory reset from the dock will get you back in.")
             }
         }
         .presentationBackground(Theme.background)
