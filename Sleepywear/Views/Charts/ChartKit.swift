@@ -95,10 +95,50 @@ extension GraphicsContext {
         stroke(path, with: .color(color), style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round))
     }
 
+    /// Diagonal hatching over a stretch the ring has no data for, as sleepypod draws a vitals stall.
+    func hatch(_ rect: CGRect, color: Color = Theme.amber, edges: Bool = true) {
+        guard rect.width > 0.5, rect.height > 0 else { return }
+        var clipped = self
+        clipped.clip(to: Path(rect))
+        // Lines sit on a fixed grid (x + y a multiple of the step), so neighbouring gaps join without a seam.
+        let step: CGFloat = 6 * 2.squareRoot()
+        var lines = Path()
+        var sum = ((rect.minX + rect.minY) / step).rounded(.down) * step
+        while sum < rect.maxX + rect.maxY {
+            lines.move(to: CGPoint(x: sum - rect.maxY, y: rect.maxY))
+            lines.addLine(to: CGPoint(x: sum - rect.minY, y: rect.minY))
+            sum += step
+        }
+        clipped.stroke(lines, with: .color(color.opacity(0.45)), lineWidth: 1)
+        if edges {
+            verticalLine(at: rect.minX, from: rect.minY, to: rect.maxY, color: color.opacity(0.7))
+            verticalLine(at: rect.maxX, from: rect.minY, to: rect.maxY, color: color.opacity(0.7))
+        }
+    }
+
+    /// Hatches each gap in a series between the plot's left and right edges.
+    func hatchGaps(_ gaps: [ClosedRange<Date>], scale: TimeScale, top: CGFloat, bottom: CGFloat) {
+        for gap in gaps {
+            let left = max(scale.x(gap.lowerBound), scale.x0), right = min(scale.x(gap.upperBound), scale.x1)
+            hatch(CGRect(x: left, y: top, width: right - left, height: bottom - top))
+        }
+    }
+
     func ringDot(at point: CGPoint, color: Color, radius: CGFloat = 3, width: CGFloat = 1.5) {
         let rect = CGRect(x: point.x - radius, y: point.y - radius, width: radius * 2, height: radius * 2)
         fill(Path(ellipseIn: rect), with: .color(Theme.card))
         stroke(Path(ellipseIn: rect), with: .color(color), lineWidth: width)
+    }
+}
+
+/// The same hatching as a view, for placeholders drawn outside a canvas.
+struct Hatch: View {
+    var color = Theme.amber
+    var body: some View {
+        Canvas { context, size in
+            context.hatch(CGRect(origin: .zero, size: size), color: color, edges: false)
+        }
+        .accessibilityHidden(true)
     }
 }
 

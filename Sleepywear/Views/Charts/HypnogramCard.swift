@@ -97,6 +97,9 @@ struct StagesMissingCard: View {
                 Spacer()
                 Eyebrow("NOT RECORDED", color: Theme.text1)
             }
+            Hatch().frame(height: 40)
+                .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous).stroke(Theme.amber.opacity(0.7), lineWidth: 1))
             Text("No sleep stages for this night. In bed from \(Format.clock(night.start)) to \(Format.clock(night.end)).")
                 .font(.subheadline).foregroundStyle(Theme.text1)
                 .fixedSize(horizontal: false, vertical: true)

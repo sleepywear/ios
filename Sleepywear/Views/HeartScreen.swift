@@ -121,8 +121,8 @@ struct HeartDayCard: View {
             .scrubbing($scrubX)
             .padding(.top, 12)
             .accessibilityElement()
-            .accessibilityLabel("Heart rate range for each hour of the last 24 hours, lowest \(Format.number(low)) to highest \(Format.number(high)) beats per minute. Hours without data are empty.")
-            ChartNote(since == nil ? "One bar per hour. A dash: no readings that hour." : "The chart fills in as the ring is worn.")
+            .accessibilityLabel("Heart rate range for each hour of the last 24 hours, lowest \(Format.number(low)) to highest \(Format.number(high)) beats per minute. Hours without data are hatched.")
+            ChartNote(since == nil ? "One bar per hour. Hatched: no readings that hour." : "The chart fills in as the ring is worn.")
                 .padding(.top, 6)
         }
         .dataCard()
@@ -145,7 +145,7 @@ struct HeartDayCard: View {
                 if let since, slot.start.addingTimeInterval(3600) <= since {
                     beforePairing.append(x)
                 } else {
-                    context.draw(ChartText.axis("—"), at: CGPoint(x: x + 4, y: 116), anchor: .center)
+                    context.hatch(CGRect(x: x + 4 - step / 2, y: 0, width: step, height: 124), edges: false)
                 }
                 continue
             }

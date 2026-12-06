@@ -15,12 +15,15 @@ enum DemoData {
         var nights: [[String: Any]] = []
         var daily: [String: Any] = [:]
         var profile: [String: Any] = [:]
-        for back in 0..<9 {
+        // Night 3 is missing, and last night loses vitals for a stretch, so the hatching shows.
+        for back in 0..<9 where back != 3 {
             let wakeDay = today.addingTimeInterval(Double(-back) * 86400)
             let start = wakeDay.addingTimeInterval(-3600 * 1.2 + noise(1800)).timeIntervalSince1970
             let end = wakeDay.addingTimeInterval(3600 * 6.8 + noise(1800)).timeIntervalSince1970
             func lane(every step: Double, _ value: (Double) -> Double) -> [[Double]] {
-                stride(from: start + step, to: end, by: step).map { [$0, value(($0 - start) / (end - start))] }
+                stride(from: start + step, to: end, by: step)
+                    .filter { back != 0 || !(0.42...0.52).contains(($0 - start) / (end - start)) }
+                    .map { [$0, value(($0 - start) / (end - start))] }
             }
             // A plausible cycle: descend to deep early, more REM towards morning.
             let epochs = Int((end - start) / 30)
@@ -60,7 +63,7 @@ enum DemoData {
         }
         let hourStart = calendar.dateInterval(of: .hour, for: now)?.start ?? now
         var hours: [[String: Any]] = []
-        for back in (0..<24).reversed() {
+        for back in (0..<24).reversed() where back != 9 && back != 10 {
             let date = hourStart.addingTimeInterval(Double(-back) * 3600)
             let asleep = (0..<7).contains(calendar.component(.hour, from: date))
             let mid: Double = (asleep ? 50 : 72) + noise(6)

@@ -62,7 +62,7 @@ struct NightVitalsCard: View {
 
     private var footnote: String {
         let units = lanes.map(\.unit).joined(separator: " · ")
-        let missing = hidden.isEmpty ? "Band: middle 50% of the night."
+        let missing = hidden.isEmpty ? "Band: middle 50% of the night. Hatched: no data from the ring."
             : "\(hidden.joined(separator: " and ")) \(hidden.count == 1 ? "wasn't" : "weren't") recorded, so \(hidden.count == 1 ? "its row is" : "their rows are") hidden."
         return "\(units). \(missing)"
     }
@@ -83,6 +83,7 @@ struct NightVitalsCard: View {
             let q1 = y.y(VitalPoint.percentile(values, 0.25)), q3 = y.y(VitalPoint.percentile(values, 0.75))
             let band = CGRect(x: Self.labelColumn, y: q3, width: size.width - Self.labelColumn, height: max(q1 - q3, 2))
             context.fill(Path(roundedRect: band, cornerRadius: 2), with: .color(lane.color.opacity(0.13)))
+            context.hatchGaps(VitalPoint.gaps(lane.points, in: domain), scale: scale, top: top + 2, bottom: top + Self.laneHeight - 2)
             context.strokeRuns(VitalPoint.runs(lane.points).map { $0.map { CGPoint(x: scale.x($0.date), y: y.y($0.value)) } },
                                color: lane.color)
             context.draw(ChartText.label(lane.title), at: CGPoint(x: 0, y: top + 9), anchor: .leading)

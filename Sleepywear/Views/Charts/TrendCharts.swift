@@ -46,7 +46,8 @@ struct NightlyTrendChart: View {
                     runs[runs.count - 1].append(CGPoint(x: x(index), y: y.y(value)))
                 } else {
                     if !(runs.last?.isEmpty ?? true) { runs.append([]) }
-                    context.draw(ChartText.axis("—"), at: CGPoint(x: x(index), y: 54), anchor: .center)
+                    let left = index == 0 ? 0 : x(index) - step / 2, right = index == slots.count - 1 ? size.width : x(index) + step / 2
+                    context.hatch(CGRect(x: left, y: 0, width: right - left, height: 64), edges: false)
                 }
             }
             context.strokeRuns(runs.filter { $0.count > 1 }, color: color)
@@ -66,7 +67,7 @@ struct NightlyTrendChart: View {
         }
         .frame(height: 82)
         .accessibilityElement()
-        .accessibilityLabel("Nightly trend, \(slots.first.map { Self.dayLabel($0.day) } ?? "") to \(slots.last.map { Self.dayLabel($0.day) } ?? ""). Nights without data are shown as a dash and the line breaks.")
+        .accessibilityLabel("Nightly trend, \(slots.first.map { Self.dayLabel($0.day) } ?? "") to \(slots.last.map { Self.dayLabel($0.day) } ?? ""). Nights without data are hatched and the line breaks.")
     }
 
     static func dayLabel(_ day: Date) -> String {
@@ -94,7 +95,7 @@ struct NightlyTrendCard: View {
             .padding(.top, 10)
             .accessibilityElement(children: .combine)
             NightlyTrendChart(slots: slots, color: color).padding(.top, 12)
-            ChartNote("\(slots.count) nights\(missing > 0 ? " · \(missing) without data" : "")").padding(.top, 6)
+            ChartNote("\(slots.count) nights\(missing > 0 ? " · \(missing) without data, hatched" : "")").padding(.top, 6)
         }
         .dataCard()
     }

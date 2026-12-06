@@ -267,7 +267,7 @@ struct SleepRangeView: View {
             .padding(.top, 10)
             .accessibilityElement(children: .combine)
             NightBarsChart(slots: slots, color: Theme.indigo).padding(.top, 12)
-            ChartNote("Time asleep, or time in bed on nights without stages.").padding(.top, 6)
+            ChartNote("Time asleep, or time in bed on nights without stages. Hatched: no night recorded.").padding(.top, 6)
         }
         .dataCard()
         NightlyTrendCard(title: "RESTING HR · NIGHTLY", color: Theme.red, unit: "bpm",
@@ -301,7 +301,7 @@ struct NightBarsChart: View {
                         context.draw(ChartText.axis(Format.hours(Int(value)), color: Theme.text1), at: CGPoint(x: center, y: 96 - height - 8), anchor: .center)
                     }
                 } else {
-                    context.draw(ChartText.axis("—", size: 11), at: CGPoint(x: center, y: 88), anchor: .center)
+                    context.hatch(CGRect(x: center - slot / 2, y: 22, width: slot, height: 74), edges: false)
                 }
                 if slots.count <= 7 || index % 7 == 0 || index == slots.count - 1 {
                     let label = slots.count <= 7 ? night.day.formatted(.dateTime.weekday(.abbreviated)).uppercased() : NightlyTrendChart.dayLabel(night.day)
@@ -405,6 +405,7 @@ struct HRVDetailView: View {
                 let q1 = y.y(VitalPoint.percentile(values, 0.25)), q3 = y.y(VitalPoint.percentile(values, 0.75))
                 context.fill(Path(roundedRect: CGRect(x: 46, y: q3, width: size.width - 46, height: max(q1 - q3, 2)), cornerRadius: 2),
                              with: .color(Theme.cool.opacity(0.13)))
+                context.hatchGaps(VitalPoint.gaps(points, in: domain), scale: scale, top: 0, bottom: chartBottom)
                 context.strokeRuns(VitalPoint.runs(points).map { $0.map { CGPoint(x: scale.x($0.date), y: y.y($0.value)) } },
                                    color: Theme.cool, width: 1.6)
                 if !segments.isEmpty {
@@ -428,7 +429,7 @@ struct HRVDetailView: View {
             .accessibilityLabel("HRV through the night in milliseconds\(segments.isEmpty ? "" : " with sleep stages beneath on the same time axis")")
             .accessibilityValue(selected.map { "At \(Format.clock($0.date)): \(Format.number($0.value)) milliseconds" }
                                 ?? "\(Format.number(values.min())) to \(Format.number(values.max())) milliseconds")
-            ChartNote("Band: middle 50% of this night’s readings. Gaps: no data from the ring.").padding(.top, 8)
+            ChartNote("Band: middle 50% of this night’s readings. Hatched: no data from the ring.").padding(.top, 8)
         }
         .dataCard()
     }

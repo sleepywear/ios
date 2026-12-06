@@ -172,6 +172,7 @@ struct BatteryChart: View {
             context.horizontalLine(at: 70.5, from: 0, to: size.width, color: Theme.grid)
             context.draw(ChartText.axis("100"), at: CGPoint(x: size.width, y: 10), anchor: .trailing)
             context.draw(ChartText.axis("0"), at: CGPoint(x: size.width, y: 62), anchor: .trailing)
+            context.hatchGaps(VitalPoint.gaps(points, in: first.date...last.date), scale: scale, top: 1, bottom: 70)
             context.strokeRuns(VitalPoint.runs(points).map { $0.map { CGPoint(x: scale.x($0.date), y: y.y($0.value)) } },
                                color: Theme.text1)
             context.ringDot(at: CGPoint(x: scale.x(last.date), y: y.y(last.value)), color: Theme.text1, radius: 3.5, width: 1.8)

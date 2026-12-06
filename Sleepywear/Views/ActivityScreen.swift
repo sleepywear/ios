@@ -92,6 +92,13 @@ struct IntensityCard: View {
                     let rect = CGRect(x: CGFloat(index) * bucket + (bucket - 2.5) / 2, y: 72 - height, width: 2.5, height: height)
                     context.fill(Path(roundedRect: rect, cornerRadius: 1), with: .color(Theme.green))
                 }
+                // Today after the last sync, or a whole past day the ring never reported, has no data yet.
+                if let syncedUpTo, isToday {
+                    context.hatch(CGRect(x: scale.x(syncedUpTo), y: 0, width: scale.x(min(.now, domain.upperBound)) - scale.x(syncedUpTo), height: 72),
+                                  edges: false)
+                } else if profile.isEmpty, paired == nil, !isToday, day < .now {
+                    context.hatch(CGRect(x: 0, y: 0, width: size.width, height: 72), edges: false)
+                }
                 let marker = syncedUpTo.map { ("Not synced after \(Format.clock($0))", $0) }
                     ?? paired.map { ("Paired \(Format.clock($0))", $0) }
                 if let (label, date) = marker, date < domain.upperBound.addingTimeInterval(-900) {
@@ -107,7 +114,8 @@ struct IntensityCard: View {
             .accessibilityLabel("Activity intensity in 15-minute buckets. Taller bars mean more intense movement.")
             .accessibilityValue(profile.isEmpty ? "No data yet" : "\(activeMinutes) active minutes"
                                 + (syncedUpTo.map { ". Data ends at \(Format.clock($0)), the last sync" } ?? ""))
-            ChartNote("15-minute buckets. Taller is more intense.").padding(.top, 6)
+            ChartNote("15-minute buckets. Taller is more intense.\(syncedUpTo != nil || (profile.isEmpty && !isToday) ? " Hatched: not synced yet." : "")")
+                .padding(.top, 6)
         }
         .dataCard()
     }
@@ -174,7 +182,8 @@ struct WeekStepsCard: View {
                     }
                     .frame(width: 22, height: max(4, 74 * steps / high))
                 } else if !future {
-                    Text("—").font(.mono(11, relativeTo: .caption2)).foregroundStyle(Theme.text2).padding(.bottom, 4)
+                    Hatch().frame(width: 22, height: 74)
+                        .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
                 }
                 Text(date.formatted(.dateTime.weekday(.abbreviated)).uppercased())
                     .font(.mono(10, weight: selected ? .medium : .regular, relativeTo: .caption2))

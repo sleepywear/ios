@@ -20,6 +20,20 @@ struct VitalPoint: Identifiable, Sendable, Equatable {
         return runs
     }
 
+    /// Stretches of the domain with no readings: between runs, and at either end when the ring started late or stopped early.
+    static func gaps(_ points: [VitalPoint], in domain: ClosedRange<Date>) -> [ClosedRange<Date>] {
+        let runs = runs(points)
+        guard let first = runs.first?.first, let last = runs.last?.last else { return [domain] }
+        var gaps = zip(runs, runs.dropFirst()).compactMap { previous, next -> ClosedRange<Date>? in
+            guard let end = previous.last?.date, let start = next.first?.date, end < start else { return nil }
+            return end...start
+        }
+        let slack: TimeInterval = 20 * 60
+        if first.date.timeIntervalSince(domain.lowerBound) > slack { gaps.insert(domain.lowerBound...first.date, at: 0) }
+        if domain.upperBound.timeIntervalSince(last.date) > slack { gaps.append(last.date...domain.upperBound) }
+        return gaps
+    }
+
     static func percentile(_ values: [Double], _ fraction: Double) -> Double {
         let sorted = values.sorted()
         guard let last = sorted.last else { return 0 }
