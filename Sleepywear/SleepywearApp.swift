@@ -3,12 +3,17 @@ import SwiftUI
 @main
 struct SleepywearApp: App {
     @State private var store = RingStore()
+    @State private var stageModels = StageModelLibrary()
 
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environment(store)
+                .environment(stageModels)
                 .tint(Theme.text1)
+        }
+        .backgroundTask(.appRefresh(RingStore.backgroundSyncTask)) { [store] in
+            await store.backgroundSync()
         }
     }
 }
@@ -23,7 +28,7 @@ struct RootView: View {
             if let key = store.unconfirmedKey {
                 KeyBackupView(keyHex: key)
             } else if store.isPaired {
-                HomeView()
+                MainTabs()
             } else {
                 WelcomeView()
             }

@@ -1,6 +1,7 @@
 @preconcurrency import CoreBluetooth
 import Foundation
 import OuraCore
+import SleepywearCore
 
 enum RingLinkError: LocalizedError {
     case bluetoothUnavailable(String)
@@ -21,11 +22,11 @@ enum RingLinkError: LocalizedError {
 /// One Bluetooth connection to a ring: scan, connect, subscribe, then relay frames.
 ///
 /// The Rust core speaks the ring protocol; this only moves bytes. Outbound frames arrive
-/// through `BleWriter.write`, inbound notifications leave through `onFrame`. A link is
+/// through `write(data:)` (both cores' writer protocols), inbound notifications leave through `onFrame`. A link is
 /// single-use: make a new one for each operation.
 ///
 /// All mutable state is confined to `queue`, which is also the CoreBluetooth queue.
-final class RingLink: NSObject, BleWriter, @unchecked Sendable {
+final class RingLink: NSObject, BleWriter, RingWriter, @unchecked Sendable {
     private static let service = CBUUID(string: "98ED0001-A541-11E4-B6A0-0002A5D5C51B")
     private static let writeCharacteristic = CBUUID(string: "98ED0002-A541-11E4-B6A0-0002A5D5C51B")
     /// The Ring 5 charging case advertises an Oura-looking name but is not a ring.
@@ -33,6 +34,14 @@ final class RingLink: NSObject, BleWriter, @unchecked Sendable {
     /// After the first ring is seen, keep listening this long so the strongest signal wins.
     private static let settle: TimeInterval = 0.8
 
+    /// The ring this iPhone last connected to. iOS won't run an open scan in the background,
+    /// but it will reconnect to a peripheral it already knows.
+    static var knownRing: UUID? {
+        get { UserDefaults.standard.string(forKey: "ring.peripheral").flatMap(UUID.init) }
+        set { UserDefaults.standard.set(newValue?.uuidString, forKey: "ring.peripheral") }
+    }
+
+    private let known: UUID?
     private let queue = DispatchQueue(label: "com.jonathanng.sleepywear.ble")
     private var central: CBCentralManager?
     private var peripheral: CBPeripheral?
@@ -44,6 +53,12 @@ final class RingLink: NSObject, BleWriter, @unchecked Sendable {
     private var onStage: (@Sendable (String) -> Void)?
     private var onFrame: (@Sendable (Data) -> Void)?
     private var onDrop: (@Sendable (String) -> Void)?
+
+    /// With `known`, connects straight to that ring instead of scanning for one.
+    init(known: UUID? = nil) {
+        self.known = known
+        super.init()
+    }
 
     /// Resolves once every notify characteristic is subscribed, so no early reply is missed.
     func connect(
@@ -73,7 +88,16 @@ final class RingLink: NSObject, BleWriter, @unchecked Sendable {
         queue.async { self.teardown() }
     }
 
-    // MARK: BleWriter
+    /// Abandons a connect still in progress; a link already handed to an operation is left alone.
+    func cancelConnect() {
+        queue.async {
+            guard self.ready != nil else { return }
+            self.teardown()
+            self.finish(.failure(CancellationError()))
+        }
+    }
+
+    // MARK: BleWriter, RingWriter
 
     func write(data: Data) {
         queue.async {
@@ -138,6 +162,9 @@ extension RingLink: CBCentralManagerDelegate {
             if let held = central.retrieveConnectedPeripherals(withServices: [Self.service]).first {
                 return adopt(held, via: central)
             }
+            if let known, let ring = central.retrievePeripherals(withIdentifiers: [known]).first {
+                return adopt(ring, via: central)
+            }
             enter("looking for the ring", announce: "Looking for your ring…")
             // Unfiltered, with duplicates: a worn ring answers scan requests lazily, and its
             // name only travels in that scan response.
@@ -175,6 +202,7 @@ extension RingLink: CBCentralManagerDelegate {
     }
 
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
+        Self.knownRing = peripheral.identifier
         enter("reading the ring's services", announce: "Connecting…")
         peripheral.discoverServices([Self.service])
     }

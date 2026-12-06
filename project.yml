@@ -11,7 +11,7 @@ settings:
   base:
     SWIFT_VERSION: "6.0"
     MARKETING_VERSION: "0.1.0"
-    CURRENT_PROJECT_VERSION: 1
+    CURRENT_PROJECT_VERSION: 2
     # Color assets named green/red/indigo would clash with the built-in Color symbols.
     ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: NO
     ENABLE_USER_SCRIPT_SANDBOXING: false
@@ -24,9 +24,16 @@ targets:
       - path: Sleepywear
     dependencies:
       - target: OuraCore
+      - target: SleepywearCore
       # Rust ring core (static lib) — link, don't embed. Built by scripts/build-core.sh.
-      - framework: Vendor/OuraCore.xcframework
+      - framework: Vendor/RingCore.xcframework
         embed: false
+    entitlements:
+      path: Sleepywear/Sleepywear.entitlements
+      properties:
+        com.apple.developer.icloud-container-identifiers: [iCloud.com.jonathanng.sleepywear]
+        com.apple.developer.icloud-services: [CloudKit, CloudDocuments]
+        com.apple.developer.ubiquity-container-identifiers: [iCloud.com.jonathanng.sleepywear]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.jonathanng.sleepywear
@@ -38,25 +45,42 @@ targets:
         INFOPLIST_KEY_UILaunchScreen_Generation: true
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: true
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_NSFaceIDUsageDescription: "sleepywear asks for Face ID before showing your ring's pairing key."
         INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription: "sleepywear connects to your ring over Bluetooth to pair with it and read your data. Nothing leaves this iPhone."
         TARGETED_DEVICE_FAMILY: 1
         CODE_SIGN_STYLE: Automatic
         DEVELOPMENT_TEAM: ZUR2343J7S
         OTHER_LDFLAGS: [-lsqlite3]
 
-  # UniFFI-generated Swift bindings for the Rust core, kept in their own module so the
-  # generated file can stay in Swift 5 mode while the app builds with strict concurrency.
+  # UniFFI-generated Swift bindings for the Rust core. Each crate's file needs a module
+  # of its own (they declare the same helper types), and both stay in Swift 5 mode while
+  # the app builds with strict concurrency.
   OuraCore:
     type: library.static
     platform: iOS
     sources:
       - path: Vendor/Generated/oura_core.swift
     dependencies:
-      - framework: Vendor/OuraCore.xcframework
+      - framework: Vendor/RingCore.xcframework
         embed: false
     settings:
       base:
         PRODUCT_NAME: OuraCore
+        SWIFT_VERSION: "5.0"
+        SWIFT_STRICT_CONCURRENCY: minimal
+        SWIFT_SUPPRESS_WARNINGS: YES
+
+  SleepywearCore:
+    type: library.static
+    platform: iOS
+    sources:
+      - path: Vendor/Generated/sleepywear_core.swift
+    dependencies:
+      - framework: Vendor/RingCore.xcframework
+        embed: false
+    settings:
+      base:
+        PRODUCT_NAME: SleepywearCore
         SWIFT_VERSION: "5.0"
         SWIFT_STRICT_CONCURRENCY: minimal
         SWIFT_SUPPRESS_WARNINGS: YES
