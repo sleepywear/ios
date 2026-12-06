@@ -32,6 +32,9 @@ struct RingScreen: View {
                         }
                     }
                     .padding(.top, 12)
+                    Text("Worked out from what the ring has sent so far. A ring paired outside the Oura app starts with its measurements switched off.")
+                        .font(.caption).foregroundStyle(Theme.text3)
+                        .padding(.horizontal, 16)
                 }
             }
             if let snapshot = store.snapshot, !snapshot.counts.isEmpty {
@@ -77,9 +80,12 @@ struct RingScreen: View {
             HStack(alignment: .firstTextBaseline) {
                 Eyebrow("BATTERY")
                 Spacer()
-                HStack(alignment: .firstTextBaseline, spacing: 2) {
-                    Text(Format.number(percent)).font(.mono(24, weight: .light, relativeTo: .title2)).foregroundStyle(Theme.text1)
-                    Text("%").font(.mono(12, relativeTo: .caption)).foregroundStyle(Theme.text3)
+                HStack(alignment: .center, spacing: 10) {
+                    HStack(alignment: .firstTextBaseline, spacing: 2) {
+                        Text(Format.number(percent)).font(.mono(24, weight: .light, relativeTo: .title2)).foregroundStyle(Theme.text1)
+                        Text("%").font(.mono(12, relativeTo: .caption)).foregroundStyle(Theme.text3)
+                    }
+                    BatteryGlyph(percent: percent)
                 }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Battery")
@@ -141,6 +147,31 @@ struct RingScreen: View {
 
     private var statusLineColor: Color {
         if case .failed = store.activity { Theme.red } else { Theme.text2 }
+    }
+}
+
+/// The level as a battery outline that fills, the way the iPhone status bar draws it.
+/// Red at 20% and below; the figure beside it carries the exact value.
+struct BatteryGlyph: View {
+    let percent: Double
+    var width: CGFloat = 30
+
+    var body: some View {
+        let height = width * 0.46
+        let level = min(max(percent / 100, 0), 1)
+        HStack(spacing: 1.5) {
+            RoundedRectangle(cornerRadius: height * 0.3, style: .continuous)
+                .strokeBorder(Theme.text3, lineWidth: 1)
+                .frame(width: width, height: height)
+                .overlay(alignment: .leading) {
+                    RoundedRectangle(cornerRadius: height * 0.16, style: .continuous)
+                        .fill(percent <= 20 ? Theme.red : Theme.text1)
+                        .frame(width: max(2, (width - 4) * level), height: height - 4)
+                        .padding(2)
+                }
+            Capsule().fill(Theme.text3).frame(width: 2, height: height * 0.36)
+        }
+        .accessibilityHidden(true)
     }
 }
 
