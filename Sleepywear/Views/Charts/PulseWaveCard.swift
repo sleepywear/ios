@@ -1,27 +1,30 @@
 import SwiftUI
 
-/// The ring's raw pulse waveform, one burst at a time. Pinch to zoom into single beats.
+/// The ring's raw pulse signal, one burst at a time, read for what it shows: the shape of a single
+/// pulse. Every beat in the burst is drawn lined up where it starts, in grey, with their average in
+/// red; under it, the whole burst with each beat marked.
 struct PulseWaveCard: View {
     let waves: [PulseWave]
     /// Whether the ring has the measurement switched on, as last read; nil when unknown.
     let measuring: Bool?
     @State private var index: Int?
-    @State private var zoom = ChartZoom()
-    @State private var width: CGFloat = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 8) {
-                SwatchEyebrow("PULSE WAVEFORM", color: Theme.red)
-                Spacer()
-                ZoomResetButton(zoom: $zoom)
-            }
-            .frame(minHeight: 28)
+            SwatchEyebrow("PULSE WAVEFORM", color: Theme.red).frame(minHeight: 28)
             if let wave = current {
-                let shown = PulseSignal(wave)
-                header(wave, quality: shown.isClean)
-                waveform(wave, signal: shown.values)
-                ChartNote("Light readings from the ring's optical sensor, about \(Int(wave.samplesPerSecond.rounded())) a second. Filtered to 0.5–15 Hz without shifting beats in time (Goda 2024) and turned so each beat rises (Jerve 2024). Pinch to zoom.")
+                let signal = PulseSignal(wave)
+                header(wave, signal: signal)
+                if signal.isClean, let beats = signal.beats {
+                    BeatOverlay(beats: beats).padding(.top, 10)
+                } else {
+                    Text("Too noisy to pick out single beats; the ring probably moved. Step to another burst.")
+                        .font(.subheadline).foregroundStyle(Theme.text2)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, 10)
+                }
+                BurstStrip(wave: wave, signal: signal).padding(.top, 12)
+                ChartNote("Grey: each beat in the burst, from where it starts, scaled to the same height. Red: their average, the shape of one pulse. Below: the whole \(String(format: "%.0f", wave.seconds))-second burst, dots on each beat. Light from the ring's optical sensor, filtered to 0.5–15 Hz (Goda 2024).")
                     .padding(.top, 8)
             } else {
                 Text(measuring == true
@@ -40,19 +43,19 @@ struct PulseWaveCard: View {
         return waves[min(index ?? waves.count - 1, waves.count - 1)]
     }
 
-    private func header(_ wave: PulseWave, quality isClean: Bool) -> some View {
+    private func header(_ wave: PulseWave, signal: PulseSignal) -> some View {
         let position = min(index ?? waves.count - 1, waves.count - 1)
         return HStack(spacing: 4) {
             step("Earlier burst", systemImage: "chevron.left", enabled: position > 0) { index = position - 1 }
-            VStack(alignment: .leading, spacing: 2) {
-                Text("\(wave.start.formatted(.dateTime.weekday(.abbreviated).hour().minute()))")
-                    .font(.mono(15, relativeTo: .subheadline)).foregroundStyle(Theme.text1)
-                Text("\(String(format: "%.0f", wave.seconds)) s · \(wave.samples.count.formatted()) readings · \(position + 1) of \(waves.count)")
-                    .font(.mono(11, relativeTo: .caption2)).foregroundStyle(Theme.text2)
-                if !isClean {
+            VStack(spacing: 2) {
+                if signal.isClean, let beats = signal.beats {
+                    Text("\(Int(beats.bpm.rounded())) bpm").font(.mono(17, relativeTo: .body)).foregroundStyle(Theme.text1)
+                } else {
                     // Low skewness marks a noisy burst (Elgendi 2016).
-                    Text("NOISY BURST").font(.mono(10, relativeTo: .caption2)).tracking(0.8).foregroundStyle(Theme.amber)
+                    Text("NOISY BURST").font(.mono(11, relativeTo: .caption2)).tracking(0.8).foregroundStyle(Theme.amber)
                 }
+                Text("\(wave.start.formatted(.dateTime.weekday(.abbreviated).hour().minute())) · \(signal.beats.map { "\($0.shapes.count) beats · " } ?? "")\(position + 1) of \(waves.count)")
+                    .font(.mono(11, relativeTo: .caption2)).foregroundStyle(Theme.text2)
             }
             .frame(maxWidth: .infinity)
             .accessibilityElement(children: .combine)
@@ -65,7 +68,6 @@ struct PulseWaveCard: View {
         Button {
             Haptics.tap()
             action()
-            zoom = ChartZoom()
         } label: {
             Image(systemName: systemImage).font(.system(size: 15, weight: .medium))
                 .foregroundStyle(enabled ? Theme.text1 : Theme.text3)
@@ -75,59 +77,76 @@ struct PulseWaveCard: View {
         .disabled(!enabled)
         .accessibilityLabel(title)
     }
+}
 
-    private func waveform(_ wave: PulseWave, signal: [Double]) -> some View {
-        let domain = wave.start...wave.start.addingTimeInterval(wave.seconds)
-        let visible = zoom.visible(domain)
-        return Canvas { context, size in
-            let scale = TimeScale(domain: visible, x0: 0, x1: size.width)
-            let first = max(0, Int(visible.lowerBound.timeIntervalSince(wave.start) * wave.samplesPerSecond) - 1)
-            let last = min(signal.count, Int(visible.upperBound.timeIntervalSince(wave.start) * wave.samplesPerSecond) + 2)
-            guard last - first > 1 else { return }
-            let shown = signal[first..<last]
-            let low = shown.min() ?? 0, high = shown.max() ?? 1
-            let y = ValueScale(low: low, high: high, top: 6, bottom: size.height - 18)
-            context.horizontalLine(at: y.y((low + high) / 2), from: 0, to: size.width, color: Theme.grid)
-            // Tick every second (or every tenth zoomed far in), counted from the burst's start.
-            let span = visible.upperBound.timeIntervalSince(visible.lowerBound)
-            let every = span > 4 ? 1.0 : span > 1 ? 0.5 : 0.1
-            var tick = (visible.lowerBound.timeIntervalSince(wave.start) / every).rounded(.up) * every
-            while tick <= visible.upperBound.timeIntervalSince(wave.start) {
-                let x = scale.x(wave.start.addingTimeInterval(tick))
-                tick += every
-                // A label hard against either edge would be cut in half.
-                guard x > 14, x < size.width - 14 else { continue }
-                context.verticalLine(at: x, from: 0, to: size.height - 18, color: Theme.grid)
-                context.draw(ChartText.axis(every < 1 ? String(format: "%.1fs", tick - every) : "\(Int(tick - every))s"), at: CGPoint(x: x, y: size.height - 6), anchor: .center)
+/// Every beat over the same second, so their shared shape shows and an odd one stands out.
+private struct BeatOverlay: View {
+    let beats: PulseSignal.Beats
+
+    var body: some View {
+        Canvas { context, size in
+            let span = beats.seconds
+            let x = { (seconds: Double) in CGFloat(seconds / span) * size.width }
+            let y = ValueScale(low: -0.05, high: 1.05, top: 4, bottom: size.height - 18)
+            for tick in stride(from: 0.0, through: span, by: span > 1.2 ? 0.5 : 0.25) {
+                let at = x(tick)
+                if tick > 0 { context.verticalLine(at: at, from: 0, to: size.height - 18, color: Theme.grid) }
+                guard at < size.width - 18 else { continue }
+                context.draw(ChartText.axis(tick == 0 ? "0" : String(format: "%gs", tick)), at: CGPoint(x: max(at, 1), y: size.height - 6),
+                             anchor: tick == 0 ? .leading : .center)
             }
-            var path = Path()
-            // Past a few points a pixel, draw one point per pixel column so long bursts stay cheap.
-            let stride = max(1, Int(Double(last - first) / Double(size.width) / 2))
-            for sample in Swift.stride(from: first, to: last, by: stride) {
-                let point = CGPoint(x: scale.x(wave.start.addingTimeInterval(Double(sample) / wave.samplesPerSecond)), y: y.y(signal[sample]))
-                if sample == first { path.move(to: point) } else { path.addLine(to: point) }
+            func trace(_ values: [Double]) -> Path {
+                var path = Path()
+                for (i, value) in values.enumerated() {
+                    let point = CGPoint(x: x(Double(i) / beats.rate), y: y.y(value))
+                    if i == 0 { path.move(to: point) } else { path.addLine(to: point) }
+                }
+                return path
             }
-            context.stroke(path, with: .color(Theme.red), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
+            context.clip(to: Path(CGRect(x: 0, y: 0, width: size.width, height: size.height - 18)))
+            for shape in beats.shapes {
+                context.stroke(trace(shape), with: .color(Theme.text3.opacity(0.55)), style: StrokeStyle(lineWidth: 1, lineJoin: .round))
+            }
+            context.stroke(trace(beats.average), with: .color(Theme.red), style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
         }
         .frame(height: 150)
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-        .contentShape(Rectangle())
-        .chartZooming($zoom, plotX: 0, plotWidth: width)
-        .padding(.top, 8)
         .accessibilityElement()
-        .accessibilityLabel("Pulse waveform, \(String(format: "%.0f", wave.seconds)) seconds from \(Format.clock(wave.start))")
-        .accessibilityZoomAction { action in
-            withAnimation(.smooth) {
-                zoom.scale = min(max(zoom.scale * (action.direction == .zoomIn ? 2 : 0.5), 1), ChartZoom.maxScale)
-                zoom.center = zoom.clampedCenter
+        .accessibilityLabel("\(beats.shapes.count) beats overlaid, averaging \(Int(beats.bpm.rounded())) beats a minute")
+    }
+}
+
+/// The whole burst, small, with a dot on each beat the overlay used.
+private struct BurstStrip: View {
+    let wave: PulseWave
+    let signal: PulseSignal
+
+    var body: some View {
+        Canvas { context, size in
+            let values = signal.values
+            guard values.count > 1, let low = values.min(), let high = values.max() else { return }
+            let y = ValueScale(low: low, high: high, top: 5, bottom: size.height - 5)
+            let x = { (i: Int) in CGFloat(i) / CGFloat(values.count - 1) * size.width }
+            var path = Path()
+            // Past a few points a pixel, draw one point per pixel column so long bursts stay cheap.
+            let stride = max(1, Int(Double(values.count) / Double(size.width) / 2))
+            for i in Swift.stride(from: 0, to: values.count, by: stride) {
+                let point = CGPoint(x: x(i), y: y.y(values[i]))
+                if i == 0 { path.move(to: point) } else { path.addLine(to: point) }
+            }
+            context.stroke(path, with: .color(Theme.text2), style: StrokeStyle(lineWidth: 1, lineJoin: .round))
+            for peak in signal.beats?.peaks ?? [] {
+                context.ringDot(at: CGPoint(x: x(peak), y: y.y(values[peak])), color: Theme.red, radius: 3, width: 1.5)
             }
         }
+        .frame(height: 52)
+        .accessibilityHidden(true)
     }
 }
 
 /// A burst made readable: band-passed, turned so each beat rises, and checked for noise.
 struct PulseSignal {
     let values: [Double]
+    let beats: Beats?
     /// Skewness, the best single marker of a clean pulse recording among those Elgendi (2016) compared.
     /// His cut-off was zero; turning the trace by slope tips pure noise slightly positive (up to about
     /// 0.3 in our tests, against about 1.8 for a clean beat), so this asks for more than 0.5.
@@ -142,6 +161,55 @@ struct PulseSignal {
         values = rising >= falling ? filtered : filtered.map { -$0 }
         let middle = Array(values.dropFirst(values.count / 20).dropLast(values.count / 20))
         isClean = Self.skewness(middle) > 0.5
+        beats = Beats(values, rate: wave.samplesPerSecond)
+    }
+
+    /// The burst cut into beats: each runs from its foot (the low point before the upstroke) to the
+    /// next foot, scaled to 0–1 so shapes compare whatever the signal's strength.
+    struct Beats {
+        let shapes: [[Double]]
+        /// The mean of the shapes at each instant, over the time most beats cover.
+        let average: [Double]
+        let peaks: [Int]
+        let rate: Double
+        let bpm: Double
+        /// The overlay's width: a quarter longer than the average beat, so one badly cut beat can't stretch it.
+        var seconds: Double { Double(average.count) / rate * 1.25 }
+
+        init?(_ values: [Double], rate: Double) {
+            // Peaks: the highest point within a quarter second either side, in the top quarter of the burst.
+            let reach = max(1, Int(rate * 0.25))
+            guard values.count > 2 * reach + 1 else { return nil }
+            let floor = VitalPoint.percentile(values, 0.75)
+            var peaks: [Int] = []
+            for i in reach..<(values.count - reach) where values[i] > floor && values[i] == values[(i - reach)...(i + reach)].max() {
+                if peaks.last.map({ i - $0 > reach }) ?? true { peaks.append(i) }
+            }
+            // A foot is the lowest point in the 0.6 s before its peak, never before the previous peak.
+            let feet = peaks.enumerated().map { k, peak in
+                let from = max(k > 0 ? peaks[k - 1] : 0, peak - Int(rate * 0.6))
+                return values[from..<peak].indices.min { values[$0] < values[$1] } ?? from
+            }
+            // 30–180 bpm between feet; anything else is a missed or extra beat.
+            let shapes = zip(feet, feet.dropFirst()).compactMap { start, end -> [Double]? in
+                let length = Double(end - start) / rate
+                guard (0.33...2).contains(length) else { return nil }
+                let beat = Array(values[start..<end])
+                guard let low = beat.min(), let high = beat.max(), high > low else { return nil }
+                return beat.map { ($0 - low) / (high - low) }
+            }
+            guard shapes.count >= 3 else { return nil }
+            let lengths = shapes.map(\.count).sorted()
+            let common = lengths[lengths.count / 4]
+            self.shapes = shapes
+            average = (0..<common).map { i in
+                let covering = shapes.filter { $0.count > i }
+                return covering.map { $0[i] }.reduce(0, +) / Double(covering.count)
+            }
+            self.peaks = peaks
+            self.rate = rate
+            bpm = 60 * rate / Double(lengths[lengths.count / 2])
+        }
     }
 
     /// Zero-phase Butterworth band-pass, 0.5–15 Hz: a second-order high-pass and low-pass run forward
