@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust tests
+        working-directory: core
+        run: cargo test --locked
+
+  build:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: brew install xcodegen
+      - name: Rust ring core
+        run: scripts/build-core.sh
+      - name: Project
+        run: xcodegen generate
+      - name: Build
+        run: >
+          xcodebuild build
+          -project Sleepywear.xcodeproj
+          -scheme Sleepywear
+          -destination 'generic/platform=iOS'
+          CODE_SIGNING_ALLOWED=NO
+          -quiet

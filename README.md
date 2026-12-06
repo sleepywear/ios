@@ -7,6 +7,11 @@ No account, no cloud: the pairing key and the data stay on the iPhone.
 Part of the sleepypod family; it shares sleepypod's design language (palette, IBM Plex
 Mono eyebrows, grouped cards, Liquid Glass chrome).
 
+**Docs:** [sleepywear.vercel.app](https://sleepywear.vercel.app) · **Ring library:**
+[sleepywear/open-oura](https://github.com/sleepywear/open-oura) and
+[sleepywear/open-health](https://github.com/sleepywear/open-health), forks of Th0rgal's
+open_oura and open_health · **License:** AGPL-3.0
+
 ## Status
 
 - Pair a factory-reset ring (mints the key on the phone, stored in the Keychain)
@@ -17,10 +22,13 @@ Mono eyebrows, grouped cards, Liquid Glass chrome).
 - Heart: latest reading, hourly range over 24 hours, the last day's heart rate, HRV, blood oxygen and movement, the raw pulse waveform, nightly resting HR and HRV trends
 - Activity: estimated steps, energy, intensity through the day
 - Ring: battery history, a switch for each measurement the ring can run, and a raw data browser (every event type, decoded fields, SQLite and research CSV export)
+- Rings that leave analysis to the phone: stages, efficiency and time asleep estimated, SpO2 read from direct percentage events, and breathing read from the heartbeat's rhythm
+- Optional background sync (off by default; it costs battery on the iPhone and the ring)
+- Optional files folder in iCloud Drive (database, nights, readings and activity as CSV), rewritten after every sync for other apps to import
 - Sleep stage models: nights the ring didn't stage are estimated by built-in rules or a stage model (the bundled challenger, or your own sleepypod model imported in Settings), and every model is scored against the ring's own stages; see [docs/stage-models.md](docs/stage-models.md)
 - Every figure the app works out is checked against published studies, with sources in the app (Settings › Methods & sources); see [docs/evidence.md](docs/evidence.md)
 
-Not yet: background sync, Apple Health export, tests, App Store icon polish.
+Not yet: Apple Health export, UI tests.
 
 ## Sample data and App Review
 
@@ -46,14 +54,17 @@ open Sleepywear.xcodeproj    # or: xcodebuild -scheme Sleepywear -destination 'i
 
 ## Layout
 
-- `core/` — `sleepywear-core`, our Rust crate: measurement control, plus a re-export of
-  the upstream ring core so the app links one static library. `cargo test` runs its tests.
+- `core/` — `sleepywear-core`, our Rust crate: measurement control and the inputs for staging,
+  breathing and SpO2 on nights the ring didn't analyse, plus a re-export of the ring core from
+  the org's open-health and open-oura forks, so the app links one static library. `cargo test`
+  runs its tests.
 - `Sleepywear/Design` — theme colours and shared components
 - `Sleepywear/Ring` — `RingLink` (CoreBluetooth transport), `RingStore` (pairing key and
   operations), `RingKeychain`, `CloudBackup`
 - `Sleepywear/Data` — the summary models the screens draw
 - `Sleepywear/Views` — onboarding, the four tabs, settings
 - `scripts/build-core.sh` — builds the Rust core and its Swift bindings
+- `scripts/make-icon.swift` — builds the app icon variants from the brand pack in `docs/brand/`
 
 ## Licence
 
