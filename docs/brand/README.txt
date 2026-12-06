@@ -1,0 +1,3 @@
+sleepywear brand assets
+
+All 14 PNG assets have transparent backgrounds. light/ is for light backgrounds (dark wordmark); dark/ is for dark backgrounds (white wordmark). The ring artwork is identical in both themes. Icon-only square exports: 1024, 512, 256, 128, 64 pixels. Vertical and horizontal wordmarks are high-resolution raster PNGs derived from the approved integrated-signal artwork, not vector masters. The 1024 icon is upscaled from the original ring artwork. For an iOS App Store icon, composite onto an opaque background or use an appropriate Icon Composer workflow; these transparent assets are source layers, not guaranteed submission-ready icons.

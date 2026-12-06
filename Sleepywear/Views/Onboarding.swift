@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The ring glyph inside two discovery circles; an arc turns on the inner one while a ring is being looked for.
+/// The brand ring inside two discovery circles; an arc turns on the inner one while a ring is being looked for.
 struct RingDiscoveryMark: View {
     var scanning = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -10,7 +10,7 @@ struct RingDiscoveryMark: View {
         ZStack {
             Circle().stroke(Theme.border1, lineWidth: 1).frame(width: 256, height: 256)
             Circle().stroke(Theme.border1, lineWidth: 1).frame(width: 176, height: 176)
-            RingMark(size: 96)
+            Image("BrandMark").resizable().scaledToFit().frame(width: 150, height: 150)
             if scanning {
                 Circle().trim(from: 0, to: 0.18).stroke(Theme.text1, style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
                     .frame(width: 176, height: 176).rotationEffect(.degrees(rotating && !reduceMotion ? 360 : 0))
@@ -24,7 +24,7 @@ struct RingDiscoveryMark: View {
     }
 }
 
-/// sleepywear's mark: a band on a rounded tile, the sibling of sleepypod's square.
+/// sleepywear's mark: the brand ring on a rounded tile.
 /// While `syncing`, the band runs the sync animation; when `lastSync` changes it blooms once.
 struct RingMark: View {
     var size: CGFloat = 48
@@ -48,8 +48,8 @@ struct RingMark: View {
                 SyncBand(lineWidth: line, progress: progress, radius: (band - line) / 2, pulses: true)
                     .transition(.opacity)
             } else {
-                Circle().strokeBorder(Theme.text1, lineWidth: line)
-                    .frame(width: band, height: band)
+                Image("BrandMark").resizable().scaledToFit()
+                    .frame(width: size * 0.84, height: size * 0.84)
                     .transition(.opacity)
             }
         }
