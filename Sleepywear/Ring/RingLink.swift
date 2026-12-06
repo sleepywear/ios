@@ -74,6 +74,15 @@ final class RingLink: NSObject, BleWriter, RingWriter, @unchecked Sendable {
         queue.async { self.teardown() }
     }
 
+    /// Abandons a connect still in progress; a link already handed to an operation is left alone.
+    func cancelConnect() {
+        queue.async {
+            guard self.ready != nil else { return }
+            self.teardown()
+            self.finish(.failure(CancellationError()))
+        }
+    }
+
     // MARK: BleWriter, RingWriter
 
     func write(data: Data) {

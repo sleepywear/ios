@@ -44,6 +44,7 @@ targets:
         INFOPLIST_KEY_UILaunchScreen_Generation: true
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: true
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_NSFaceIDUsageDescription: "sleepywear asks for Face ID before showing your ring's pairing key."
         INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription: "sleepywear connects to your ring over Bluetooth to pair with it and read your data. Nothing leaves this iPhone."
         TARGETED_DEVICE_FAMILY: 1
         CODE_SIGN_STYLE: Automatic

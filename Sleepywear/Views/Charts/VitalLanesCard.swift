@@ -1,187 +1,153 @@
-import Charts
 import SwiftUI
 
 /// One vital drawn as its own row. Rows share a time axis and never a value axis.
 struct VitalLane: Identifiable {
     let id: String
-    /// Uppercase eyebrow, e.g. `HEART RATE`.
+    /// Short uppercase label drawn in the row, e.g. `HR`.
     let title: String
     /// Spoken name, e.g. "Heart rate".
     let name: String
     let unit: String
     let color: Color
     var decimals = 0
-    var transform: (Double) -> Double = { $0 }
+    /// Prefix positive values with `+` (deviations from a baseline).
+    var signed = false
     let points: [VitalPoint]
 
-    func text(_ value: Double) -> String { String(format: "%.\(decimals)f", transform(value)) }
+    func text(_ value: Double) -> String {
+        let number = String(format: "%.\(decimals)f", value)
+        return signed && value > 0 ? "+\(number)" : number
+    }
 }
 
 /// Vitals stacked on one time axis, with a crosshair that reads every row at once.
-struct VitalLanesCard: View {
-    let title: String
+struct NightVitalsCard: View {
     let lanes: [VitalLane]
+    /// Names of vitals the ring didn't record this night, so their rows are left out.
+    var hidden: [String] = []
     let domain: ClosedRange<Date>
-    @State private var selected: Date?
+    @State private var scrubX: CGFloat?
+    @State private var width: CGFloat = 0
+
+    private static let laneHeight: CGFloat = 52
+    private static let labelColumn: CGFloat = 46
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .firstTextBaseline) {
-                Eyebrow(title)
+        let scale = TimeScale(domain: domain, x0: Self.labelColumn, x1: max(width, Self.labelColumn + 1))
+        let selected = scrubX.map { scale.date(at: $0) }
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Eyebrow("VITALS THROUGH THE NIGHT").accessibilityAddTraits(.isHeader)
                 Spacer()
-                Text(selected.map(Format.clock) ?? "Touch and hold to read a time")
-                    .font(.mono(11, relativeTo: .caption2)).foregroundStyle(selected == nil ? Theme.text3 : Theme.text1)
+                Eyebrow(selected.map(Format.clock) ?? "DRAG TO READ", color: selected == nil ? Theme.text2 : Theme.text1)
                     .accessibilityHidden(true)
             }
-            ForEach(lanes) { lane in
-                row(lane, showsAxis: lane.id == lanes.last?.id)
+            Canvas { context, size in
+                draw(in: context, size: size, scale: TimeScale(domain: domain, x0: Self.labelColumn, x1: size.width), selected: selected)
             }
+            .frame(height: 36 + CGFloat(lanes.count) * Self.laneHeight)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            .scrubbing($scrubX)
+            .padding(.top, 12)
+            .accessibilityElement()
+            .accessibilityLabel("Vitals through the night on one time axis. Lines break where the ring has no data.")
+            .accessibilityValue(lanes.map { lane in
+                let values = lane.points.map(\.value)
+                return "\(lane.name) \(lane.text(values.min() ?? 0)) to \(lane.text(values.max() ?? 0)) \(lane.unit)"
+            }.joined(separator: ". "))
+            ChartNote(footnote).padding(.top, 8)
         }
-        .cardStyle()
+        .dataCard()
     }
 
-    private func row(_ lane: VitalLane, showsAxis: Bool) -> some View {
-        let values = lane.points.map(\.value)
-        let low = values.min() ?? 0, high = values.max() ?? 1
-        let pad = max((high - low) * 0.15, 0.5)
-        let runs = VitalPoint.runs(lane.points)
-        let nearest = selected.flatMap { time in lane.points.min { abs($0.date.timeIntervalSince(time)) < abs($1.date.timeIntervalSince(time)) } }
-        let summary = "\(lane.text(low))–\(lane.text(high)) \(lane.unit)"
-        return VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline) {
-                Eyebrow(lane.title, size: 10)
+    private var footnote: String {
+        let units = lanes.map(\.unit).joined(separator: " · ")
+        let missing = hidden.isEmpty ? "Band: middle 50% of the night."
+            : "\(hidden.joined(separator: " and ")) \(hidden.count == 1 ? "wasn't" : "weren't") recorded, so \(hidden.count == 1 ? "its row is" : "their rows are") hidden."
+        return "\(units). \(missing)"
+    }
+
+    private func draw(in context: GraphicsContext, size: CGSize, scale: TimeScale, selected: Date?) {
+        let bottom = 18 + CGFloat(lanes.count) * Self.laneHeight
+        for tick in scale.ticks(everyHours: 2) {
+            context.verticalLine(at: scale.x(tick), from: 18, to: bottom, color: Theme.grid)
+            context.draw(ChartText.axis(ChartText.hour(tick)), at: CGPoint(x: scale.x(tick), y: bottom + 10), anchor: .center)
+        }
+        let flip = (selected.map(scale.x) ?? 0) > size.width - 56
+        for (index, lane) in lanes.enumerated() {
+            let top = 18 + CGFloat(index) * Self.laneHeight
+            let values = lane.points.map(\.value)
+            let low = values.min() ?? 0, high = values.max() ?? 1
+            let pad = max((high - low) * 0.12, 0.5)
+            let y = ValueScale(low: low - pad, high: high + pad, top: top + 6, bottom: top + Self.laneHeight - 6)
+            let q1 = y.y(VitalPoint.percentile(values, 0.25)), q3 = y.y(VitalPoint.percentile(values, 0.75))
+            let band = CGRect(x: Self.labelColumn, y: q3, width: size.width - Self.labelColumn, height: max(q1 - q3, 2))
+            context.fill(Path(roundedRect: band, cornerRadius: 2), with: .color(lane.color.opacity(0.13)))
+            context.strokeRuns(VitalPoint.runs(lane.points).map { $0.map { CGPoint(x: scale.x($0.date), y: y.y($0.value)) } },
+                               color: lane.color)
+            context.draw(ChartText.label(lane.title), at: CGPoint(x: 0, y: top + 9), anchor: .leading)
+            if let selected, let nearest = lane.points.nearest(to: selected, within: 900) {
+                let point = CGPoint(x: scale.x(nearest.date), y: y.y(nearest.value))
+                context.ringDot(at: point, color: lane.color)
+                context.drawHaloed(ChartText.axis(lane.text(nearest.value), color: Theme.text1, size: 11),
+                                   at: CGPoint(x: scale.x(selected) + (flip ? -7 : 7), y: top + 9), anchor: flip ? .trailing : .leading)
+            }
+        }
+        if let selected {
+            context.verticalLine(at: scale.x(selected), from: 16, to: bottom, color: Theme.text2)
+        }
+    }
+}
+
+extension [VitalPoint] {
+    /// The reading closest to a time, if one lies within `tolerance` seconds of it.
+    func nearest(to date: Date, within tolerance: TimeInterval) -> VitalPoint? {
+        guard let point = self.min(by: { abs($0.date.timeIntervalSince(date)) < abs($1.date.timeIntervalSince(date)) }),
+              abs(point.date.timeIntervalSince(date)) <= tolerance else { return nil }
+        return point
+    }
+}
+
+/// Seconds of movement in each stretch of the night.
+struct MovementCard: View {
+    let points: [VitalPoint]
+    let domain: ClosedRange<Date>
+
+    var body: some View {
+        let restless = points.filter { $0.value >= 5 }.count
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Eyebrow("MOVEMENT").accessibilityAddTraits(.isHeader)
                 Spacer()
-                Text(nearest.map { "\(lane.text($0.value)) \(lane.unit)" }
-                     ?? "avg \(lane.text(values.reduce(0, +) / Double(max(values.count, 1)))) · \(summary)")
-                    .font(.mono(11, relativeTo: .caption2))
-                    .foregroundStyle(nearest == nil ? Theme.text2 : Theme.text1)
+                if !points.isEmpty {
+                    Eyebrow("\(restless) RESTLESS \(restless == 1 ? "STRETCH" : "STRETCHES")")
+                }
             }
-            Chart {
-                RectangleMark(xStart: .value("Start", domain.lowerBound), xEnd: .value("End", domain.upperBound),
-                              yStart: .value("Lower quartile", VitalPoint.percentile(values, 0.25)),
-                              yEnd: .value("Upper quartile", VitalPoint.percentile(values, 0.75)))
-                    .foregroundStyle(lane.color.opacity(0.1))
-                ForEach(Array(runs.enumerated()), id: \.offset) { run, points in
-                    ForEach(points) { point in
-                        if points.count == 1 {
-                            PointMark(x: .value("Time", point.date), y: .value(lane.name, point.value))
-                                .symbolSize(14).foregroundStyle(lane.color)
-                        } else {
-                            LineMark(x: .value("Time", point.date), y: .value(lane.name, point.value),
-                                     series: .value("Run", run))
-                                .interpolationMethod(.monotone)
-                                .lineStyle(StrokeStyle(lineWidth: 1.6, lineCap: .round))
-                                .foregroundStyle(lane.color)
-                        }
+            if points.isEmpty {
+                Text("No movement recorded for this night").font(.subheadline).foregroundStyle(Theme.text2)
+                    .frame(maxWidth: .infinity, minHeight: 58, alignment: .leading)
+            } else {
+                let high = Swift.max(points.map(\.value).max() ?? 1, 1)
+                Canvas { context, size in
+                    let scale = TimeScale(domain: domain, x0: 46, x1: size.width)
+                    for tick in scale.ticks(everyHours: 2) {
+                        context.verticalLine(at: scale.x(tick), from: 0, to: 40, color: Theme.grid)
+                        context.draw(ChartText.axis(ChartText.hour(tick)), at: CGPoint(x: scale.x(tick), y: 50), anchor: .center)
+                    }
+                    context.draw(ChartText.label("Move"), at: CGPoint(x: 0, y: 32), anchor: .leading)
+                    for point in points where point.value > 0 {
+                        let height = Swift.max(1, 38 * point.value / high)
+                        let rect = CGRect(x: scale.x(point.date), y: 40 - height, width: 1.7, height: height)
+                        context.fill(Path(roundedRect: rect, cornerRadius: 0.8), with: .color(Theme.amber))
                     }
                 }
-                if let nearest {
-                    RuleMark(x: .value("Selected", nearest.date))
-                        .foregroundStyle(Theme.text3).lineStyle(StrokeStyle(lineWidth: 1))
-                    PointMark(x: .value("Time", nearest.date), y: .value(lane.name, nearest.value))
-                        .symbolSize(36).foregroundStyle(lane.color)
-                }
-            }
-            .chartXScale(domain: domain)
-            .chartYScale(domain: (low - pad)...(high + pad))
-            .chartYAxis(.hidden)
-            .chartXAxis {
-                AxisMarks(values: .stride(by: .hour, count: 2)) { _ in
-                    AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5)).foregroundStyle(Theme.border1)
-                    if showsAxis {
-                        AxisValueLabel(format: .dateTime.hour())
-                            .font(.mono(10, relativeTo: .caption2)).foregroundStyle(Theme.text3)
-                    }
-                }
-            }
-            .chartXSelection(value: $selected)
-            .frame(height: showsAxis ? 84 : 64)
-            .accessibilityLabel("\(lane.name) through the night")
-            .accessibilityValue(summary)
-        }
-    }
-}
-
-/// A single figure with its label above and unit below; the building block of a vitals row.
-struct VitalTile: View {
-    let title: String
-    let value: String
-    let unit: String
-    var spokenTitle: String?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Eyebrow(title, size: 10)
-            Text(value).font(.mono(24, weight: .light, relativeTo: .title2)).foregroundStyle(Theme.text1)
-                .lineLimit(1).minimumScaleFactor(0.6)
-            Text(unit).font(.mono(10, relativeTo: .caption2)).foregroundStyle(Theme.text3)
-        }
-        .cardStyle(radius: 18, vertical: 14, horizontal: 14)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(spokenTitle ?? title.capitalized)
-        .accessibilityValue(value == "—" ? "No reading" : "\(value) \(unit)")
-    }
-}
-
-/// Tiles in rows of three, or stacked one per row at accessibility text sizes.
-struct VitalTileGrid<Content: View>: View {
-    @ViewBuilder var content: Content
-    @Environment(\.dynamicTypeSize) private var typeSize
-
-    var body: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: typeSize.isAccessibilitySize ? 1 : 3),
-                  spacing: 10) { content }
-    }
-}
-
-/// Tappable day bars under a headline average; the selected day is full strength.
-struct DayBarsCard: View {
-    struct Bar: Identifiable {
-        let day: Date
-        let value: Double
-        let spoken: String
-        var id: Date { day }
-    }
-
-    let title: String
-    let headline: String
-    let bars: [Bar]
-    let color: Color
-    @Binding var selection: Date
-
-    var body: some View {
-        let scale = max(bars.map(\.value).max() ?? 1, 1)
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .firstTextBaseline) {
-                Eyebrow(title)
-                Spacer()
-                Text(headline).font(.mono(24, weight: .light, relativeTo: .title2)).foregroundStyle(Theme.text1)
-            }
-            HStack(alignment: .bottom, spacing: bars.count > 10 ? 3 : 10) {
-                ForEach(bars) { bar in
-                    let selected = Calendar.current.isDate(bar.day, inSameDayAs: selection)
-                    Button {
-                        Haptics.tap()
-                        selection = bar.day
-                    } label: {
-                        VStack(spacing: 6) {
-                            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                .fill(bar.value > 0 ? color.opacity(selected ? 1 : 0.55) : Theme.track)
-                                .frame(height: bar.value > 0 ? max(12, 110 * bar.value / scale) : 4)
-                                .frame(maxWidth: .infinity, maxHeight: 110, alignment: .bottom)
-                            Text(bar.day.formatted(.dateTime.weekday(.narrow)))
-                                .font(.mono(10, relativeTo: .caption2))
-                                .foregroundStyle(selected ? Theme.text1 : Theme.text3)
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(bar.day.formatted(.dateTime.weekday(.wide).month().day()))
-                    .accessibilityValue(bar.spoken)
-                    .accessibilityAddTraits(selected ? .isSelected : [])
-                }
+                .frame(height: 58)
+                .padding(.top, 12)
+                .accessibilityElement()
+                .accessibilityLabel("Movement through the night. Taller bars mean more movement.")
+                .accessibilityValue("\(restless) restless \(restless == 1 ? "stretch" : "stretches")")
             }
         }
-        .cardStyle()
+        .dataCard()
     }
 }

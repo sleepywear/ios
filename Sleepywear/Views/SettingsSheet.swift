@@ -1,3 +1,4 @@
+import LocalAuthentication
 import OuraCore
 import SwiftUI
 
@@ -12,76 +13,93 @@ struct SettingsSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
-                    GroupedSection("RING") {
-                        GroupedCard {
-                            SettingsRow("Serial") { RowValue(store.serial ?? "Unknown until first sync", mono: store.serial != nil) }
-                            if let hardware = store.snapshot?.hardware {
-                                SettingsRow("Hardware") { RowValue(hardware, mono: true) }
-                            }
-                            if let firmware = store.snapshot?.firmware {
-                                SettingsRow("Firmware") { RowValue(firmware, mono: true) }
-                            }
+                VStack(alignment: .leading, spacing: 20) {
+                    section("RING") {
+                        RowStack {
+                            ValueRow("Name", value: "Oura ring")
+                            ValueRow("Serial", value: store.serial ?? "After first sync")
+                            if let hardware = store.snapshot?.hardware { ValueRow("Model", value: hardware) }
+                            if let firmware = store.snapshot?.firmware { ValueRow("Firmware", value: firmware) }
+                            if let paired = store.pairedAt { ValueRow("Paired", value: paired.formatted(date: .abbreviated, time: .omitted)) }
                         }
+                        .padding(.horizontal, 16)
+                        .cardSurface()
                     }
                     if let keyHex = store.keyHex {
-                        GroupedSection("PAIRING KEY") {
-                            GroupedCard {
-                                Button { keyVisible.toggle() } label: {
-                                    SettingsRow(keyVisible ? KeyFormat.grouped(keyHex) : "Show key",
-                                                icon: keyVisible ? "eye.slash" : "eye",
-                                                titleFont: keyVisible ? .mono(13, relativeTo: .footnote) : .callout,
-                                                verticalPadding: 12)
+                        section("PAIRING KEY") {
+                            VStack(alignment: .leading, spacing: 0) {
+                                KeyGroupsGrid(keyHex: keyHex, masked: !keyVisible)
+                                HStack(spacing: 10) {
+                                    Button {
+                                        if keyVisible { keyVisible = false } else { Task { await reveal() } }
+                                    } label: {
+                                        Label(keyVisible ? "Hide" : "Reveal", systemImage: keyVisible ? "eye.slash" : "eye")
+                                    }
+                                    Button {
+                                        UIPasteboard.general.string = keyHex
+                                        Haptics.tap()
+                                        copied = true
+                                    } label: {
+                                        Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc")
+                                    }
                                 }
-                                Button {
-                                    UIPasteboard.general.string = keyHex
-                                    Haptics.tap()
-                                    copied = true
-                                } label: {
-                                    SettingsRow(copied ? "Copied" : "Copy key", icon: "doc.on.doc")
+                                .buttonStyle(GlassButtonStyle(height: 44, font: .subheadline.weight(.medium)))
+                                .padding(.top, 14)
+                                Text("Anyone with this key and the ring nearby can read it. Revealing asks for Face ID.")
+                                    .font(.footnote).foregroundStyle(Theme.text2)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .padding(.top, 12)
+                            }
+                            .dataCard()
+                        }
+                    }
+                    section("ICLOUD") {
+                        VStack(alignment: .leading, spacing: 0) {
+                            RowStack {
+                                ValueRow(title: "Pairing key", height: 52) { StatusLabel(text: "IN ICLOUD KEYCHAIN") }
+                                ValueRow(title: "Data backup", height: 52) { CloudStatusLabel() }
+                                Toggle(isOn: Binding(get: { store.backsUpToCloud }, set: { store.backsUpToCloud = $0 })) {
+                                    HStack {
+                                        Text("Back up to iCloud").font(.body).foregroundStyle(Theme.text1)
+                                        Spacer(minLength: 8)
+                                        Eyebrow(store.backsUpToCloud ? "ON" : "OFF", color: Theme.text1).accessibilityHidden(true)
+                                    }
                                 }
+                                .tint(Theme.text1)
+                                .frame(minHeight: 52)
                             }
-                            .buttonStyle(.plain)
-                            Text("Kept in iCloud Keychain, end-to-end encrypted, so your other iPhones can use this ring without pairing again.")
-                                .font(.caption).foregroundStyle(Theme.text3)
-                                .padding(.horizontal, 16)
+                            Text("Your data goes to your own iCloud and nowhere else. sleepywear has no account and no server.")
+                                .font(.footnote).foregroundStyle(Theme.text2)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .padding(.top, 6).padding(.bottom, 14)
                         }
+                        .padding(.horizontal, 16)
+                        .cardSurface()
                     }
-                    GroupedSection("ICLOUD") {
-                        GroupedCard {
-                            SettingsRow("Pairing key", icon: "key") { RowValue("iCloud Keychain") }
-                            SettingsRow("Ring data", icon: "icloud") { RowValue(cloudValue) }
+                    section("DANGER ZONE") {
+                        RowStack {
+                            dangerRow("Forget this ring", systemImage: "trash",
+                                      detail: "Removes the key from iCloud Keychain and the ring's data from this iPhone.") { confirmingForget = true }
+                            dangerRow("Factory-reset ring", systemImage: "exclamationmark.triangle",
+                                      detail: "Erases the ring so it can be paired again. Anything not yet synced is lost.") { confirmingReset = true }
                         }
-                        Text("Your ring's history is copied to your private iCloud after each sync, so a new iPhone starts with it.")
-                            .font(.caption).foregroundStyle(Theme.text3)
-                            .padding(.horizontal, 16)
+                        .padding(.horizontal, 16)
+                        .cardSurface()
+                        .disabled(store.isBusy)
                     }
-                    GroupedSection("DANGER") {
-                        GroupedCard {
-                            Button { confirmingReset = true } label: {
-                                SettingsRow("Factory-reset the ring", subtitle: "Wipes the ring so it can be paired again",
-                                            icon: "exclamationmark.triangle", iconColor: Theme.red, height: 60)
-                            }
-                            .disabled(store.isBusy)
-                            Button { confirmingForget = true } label: {
-                                SettingsRow("Forget this ring", subtitle: "Deletes the key from iCloud and the data from this iPhone",
-                                            icon: "trash", iconColor: Theme.red, height: 60)
-                            }
-                            .disabled(store.isBusy)
+                    section("ABOUT") {
+                        RowStack {
+                            ValueRow("Version", value: Self.version)
+                            ValueRow("Ring core", value: coreVersion())
                         }
-                        .buttonStyle(.plain)
-                    }
-                    GroupedSection("ABOUT") {
-                        GroupedCard {
-                            SettingsRow("Version") { RowValue(Self.version, mono: true) }
-                            SettingsRow("Ring core") { RowValue(coreVersion(), mono: true) }
-                        }
+                        .padding(.horizontal, 16)
+                        .cardSurface()
                     }
                     Text("sleepywear is free software under the GNU AGPL v3. The ring core is built on open_oura and open_health, MIT licensed. Not affiliated with Oura.")
-                        .font(.caption).foregroundStyle(Theme.text3)
-                        .padding(.horizontal, 16)
+                        .font(.caption).foregroundStyle(Theme.text2)
+                        .padding(.horizontal, 4)
                 }
-                .padding(.horizontal, 20)
+                .padding(.horizontal, 16)
                 .padding(.vertical, 12)
             }
             .background(Theme.background)
@@ -112,14 +130,36 @@ struct SettingsSheet: View {
         .presentationBackground(Theme.background)
     }
 
-    private var cloudValue: String {
-        switch store.cloud {
-        case .unknown: "Backs up after sync"
-        case .unavailable: "iCloud is off"
-        case .backingUp: "Backing up…"
-        case .restoring: "Restoring…"
-        case .backedUp(let date): "Backed up \(date.formatted(.relative(presentation: .named)))"
-        case .failed: "Couldn't back up"
+    private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Eyebrow(title).padding(.horizontal, 4).accessibilityAddTraits(.isHeader)
+            content()
+        }
+    }
+
+    private func dangerRow(_ title: String, systemImage: String, detail: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 3) {
+                Label(title, systemImage: systemImage).font(.body.weight(.semibold)).foregroundStyle(Theme.danger)
+                Text(detail).font(.footnote).foregroundStyle(Theme.text2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
+            .padding(.vertical, 10)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// The key is shown only after Face ID (or the passcode) confirms the owner is holding the phone.
+    private func reveal() async {
+        let context = LAContext()
+        guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: nil) else {
+            keyVisible = true
+            return
+        }
+        if (try? await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "Show your ring's pairing key")) == true {
+            keyVisible = true
         }
     }
 

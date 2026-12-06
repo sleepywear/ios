@@ -79,7 +79,7 @@ struct BusyLabel: View {
 struct PrimaryButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.font(.headline).frame(maxWidth: .infinity, minHeight: 56)
+        configuration.label.font(.headline).frame(maxWidth: .infinity, minHeight: 54)
             .foregroundStyle(Theme.background).background(Theme.text1, in: Capsule())
             .opacity(isEnabled ? (configuration.isPressed ? 0.8 : 1) : 0.45)
             .contentShape(Capsule())
@@ -87,9 +87,11 @@ struct PrimaryButtonStyle: ButtonStyle {
 }
 
 struct GlassButtonStyle: ButtonStyle {
+    var height: CGFloat = 54
+    var font: Font = .body.weight(.medium)
     @Environment(\.isEnabled) private var isEnabled
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.font(.headline).frame(maxWidth: .infinity, minHeight: 56)
+        configuration.label.font(font).frame(maxWidth: .infinity, minHeight: height)
             .foregroundStyle(Theme.text1)
             .chromeSurface()
             .opacity(isEnabled ? 1 : 0.45)
@@ -290,3 +292,173 @@ struct RowValue: View {
     }
 }
 
+
+// MARK: - Swatches, tiles and figures
+
+/// The small rounded square that keys a measurement to its colour everywhere it appears.
+struct Swatch: View {
+    let color: Color
+    var size: CGFloat = 8
+    var body: some View {
+        RoundedRectangle(cornerRadius: size / 4, style: .continuous).fill(color)
+            .frame(width: size, height: size).accessibilityHidden(true)
+    }
+}
+
+/// A card's eyebrow with its measurement's swatch in front.
+struct SwatchEyebrow: View {
+    let title: String
+    let color: Color
+    init(_ title: String, color: Color) {
+        self.title = title; self.color = color
+    }
+    var body: some View {
+        HStack(spacing: 7) {
+            Swatch(color: color)
+            Eyebrow(title)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// Outlined mono tag for figures that are inferred rather than measured.
+struct EstimateBadge: View {
+    var body: some View {
+        Text("ESTIMATE").font(.mono(10, relativeTo: .caption2)).tracking(0.8).foregroundStyle(Theme.text1)
+            .padding(.horizontal, 7).frame(minHeight: 16)
+            .overlay(Capsule().stroke(Theme.text2, lineWidth: 1))
+    }
+}
+
+/// Large light mono figure, the headline of a card.
+struct Figure: View {
+    let value: String
+    var size: CGFloat = 34
+    init(_ value: String, size: CGFloat = 34) {
+        self.value = value; self.size = size
+    }
+    var body: some View {
+        Text(value).font(.mono(size, weight: .light, relativeTo: size >= 30 ? .largeTitle : .title))
+            .tracking(-size * 0.02).foregroundStyle(Theme.text1)
+            .lineLimit(1).minimumScaleFactor(0.6)
+    }
+}
+
+/// The unit and context line under a figure (`bpm · lowest, 4:46 AM`).
+struct FigureNote: View {
+    let text: String
+    var color = Theme.text2
+    init(_ text: String, color: Color = Theme.text2) {
+        self.text = text; self.color = color
+    }
+    var body: some View {
+        Text(text).font(.mono(12, relativeTo: .caption)).foregroundStyle(color)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// Footnote under a chart: what its marks mean.
+struct ChartNote: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+    var body: some View {
+        Text(text).font(.mono(11, relativeTo: .caption2)).foregroundStyle(Theme.text2)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// One measurement in a two-column grid: swatch and name, the figure, then its unit.
+struct MetricTile: View {
+    let title: String
+    let color: Color
+    let value: String
+    let note: String
+    var spokenTitle: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SwatchEyebrow(title, color: color)
+            Figure(value, size: 28).padding(.top, 10)
+            FigureNote(note).padding(.top, 4)
+            Spacer(minLength: 0)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, minHeight: 122, alignment: .topLeading)
+        .cardSurface(radius: 18)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spokenTitle ?? title.capitalized)
+        .accessibilityValue(value == "—" ? "No reading. \(note)" : "\(value), \(note)")
+    }
+}
+
+/// Tiles two to a row, or one per row at accessibility text sizes.
+struct MetricGrid<Content: View>: View {
+    @ViewBuilder var content: Content
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: typeSize.isAccessibilitySize ? 1 : 2),
+                  spacing: 12) { content }
+    }
+}
+
+/// A label on the left and a mono value on the right, separated from its neighbours by hairlines.
+struct ValueRow<Trailing: View>: View {
+    let title: String
+    var height: CGFloat = 48
+    @ViewBuilder var trailing: Trailing
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Text(title).font(.body).foregroundStyle(Theme.text1)
+            Spacer(minLength: 8)
+            trailing
+        }
+        .frame(minHeight: height)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+extension ValueRow where Trailing == Text {
+    init(_ title: String, value: String, height: CGFloat = 48) {
+        self.init(title: title, height: height) {
+            Text(value).font(.mono(13, relativeTo: .footnote)).foregroundStyle(Theme.text2)
+        }
+    }
+}
+
+/// Rows inside a card, divided by full-width hairlines.
+struct RowStack<Content: View>: View {
+    @ViewBuilder var content: Content
+    var body: some View {
+        VStack(spacing: 0) {
+            Group(subviews: content) { subviews in
+                ForEach(subviews.indices, id: \.self) { index in
+                    if index > 0 { Rectangle().fill(Theme.border1).frame(height: 1) }
+                    subviews[index]
+                }
+            }
+        }
+    }
+}
+
+/// A small mono status with its glyph (`✓ UP TO DATE · 7:43 AM`).
+struct StatusLabel: View {
+    let text: String
+    var systemImage = "checkmark.circle"
+    var color = Theme.text2
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: systemImage).font(.system(size: 12)).foregroundStyle(color)
+            Eyebrow(text, color: color)
+        }
+    }
+}
+
+extension View {
+    /// The standard data card: 16pt padding, 22pt corners.
+    func dataCard() -> some View {
+        padding(16).frame(maxWidth: .infinity, alignment: .leading).cardSurface()
+    }
+}

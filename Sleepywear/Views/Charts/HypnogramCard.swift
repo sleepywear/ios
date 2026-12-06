@@ -11,7 +11,28 @@ extension SleepStage {
     }
 }
 
-/// Sleep stages as four lanes over the night, with the time spent in each beneath.
+enum StageDrawing {
+    /// Bars in four lanes (awake at the top, deep at the bottom), joined by thin risers where the stage changes.
+    static func draw(_ segments: [StageSegment], in context: GraphicsContext, scale: TimeScale,
+                     top: CGFloat, laneGap: CGFloat, barHeight: CGFloat, radius: CGFloat) {
+        func center(_ stage: SleepStage) -> CGFloat {
+            top + barHeight / 2 + CGFloat(SleepStage.display.firstIndex(of: stage) ?? 0) * laneGap
+        }
+        for (previous, segment) in zip(segments, segments.dropFirst()) where previous.stage != segment.stage {
+            let x = scale.x(segment.start)
+            let a = center(previous.stage), b = center(segment.stage)
+            context.verticalLine(at: x, from: min(a, b), to: max(a, b), color: Theme.text3)
+        }
+        for segment in segments {
+            let x = scale.x(segment.start)
+            let rect = CGRect(x: x, y: center(segment.stage) - barHeight / 2,
+                              width: max(1.5, scale.x(segment.end) - x), height: barHeight)
+            context.fill(Path(roundedRect: rect, cornerRadius: min(radius, rect.width / 2)), with: .color(segment.stage.color))
+        }
+    }
+}
+
+/// Sleep stages in four labelled lanes over the night, with the time spent in each beneath.
 struct HypnogramCard: View {
     let segments: [StageSegment]
     let domain: ClosedRange<Date>
@@ -24,84 +45,109 @@ struct HypnogramCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .firstTextBaseline) {
-                Eyebrow("STAGES")
-                Spacer()
-                Eyebrow("FROM THE RING", size: 10, color: Theme.text3)
-            }
+        VStack(alignment: .leading, spacing: 0) {
+            Eyebrow("STAGES").accessibilityAddTraits(.isHeader)
             Canvas { context, size in
-                let total = max(1, domain.upperBound.timeIntervalSince(domain.lowerBound))
-                for segment in segments {
-                    guard let lane = SleepStage.display.firstIndex(of: segment.stage) else { continue }
-                    let x = size.width * segment.start.timeIntervalSince(domain.lowerBound) / total
-                    let width = max(2, size.width * segment.end.timeIntervalSince(segment.start) / total)
-                    let rect = CGRect(x: x, y: CGFloat(lane) * 23 + 2, width: width, height: 14)
-                    context.fill(Path(roundedRect: rect, cornerRadius: 2), with: .color(segment.stage.color))
+                let scale = TimeScale(domain: domain, x0: 46, x1: size.width)
+                for tick in scale.ticks(everyHours: 2) {
+                    context.verticalLine(at: scale.x(tick), from: 0, to: 98, color: Theme.grid)
+                    context.draw(ChartText.axis(ChartText.hour(tick)), at: CGPoint(x: scale.x(tick), y: 106), anchor: .center)
                 }
+                for (lane, stage) in SleepStage.display.enumerated() {
+                    let y = 10 + CGFloat(lane) * 26
+                    context.horizontalLine(at: y, from: 46, to: size.width, color: Theme.grid)
+                    context.draw(ChartText.label(stage.label), at: CGPoint(x: 0, y: y), anchor: .leading)
+                }
+                StageDrawing.draw(segments, in: context, scale: scale, top: 0, laneGap: 26, barHeight: 20, radius: 3)
             }
-            .frame(height: 88)
+            .frame(height: 116)
+            .padding(.top, 12)
             .accessibilityElement()
-            .accessibilityLabel("Sleep stages through the night")
+            .accessibilityLabel("Sleep stages from \(Format.clock(domain.lowerBound)) to \(Format.clock(domain.upperBound)) in four lanes, top to bottom: awake, REM, light, deep")
             .accessibilityValue(totals.map { "\($0.stage.label) \(Format.duration($0.seconds))" }.joined(separator: ", "))
-            HStack {
-                Text(Format.clock(domain.lowerBound))
-                Spacer()
-                Text(Format.clock(domain.upperBound))
-            }
-            .font(.mono(10, relativeTo: .caption2)).foregroundStyle(Theme.text3)
-            .accessibilityHidden(true)
             // Colour is never the only key: every stage is named beside its swatch.
-            let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 0))
+            let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(spacing: 0))
             layout {
                 ForEach(totals, id: \.stage) { entry in
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack(spacing: 5) {
-                            RoundedRectangle(cornerRadius: 2).fill(entry.stage.color).frame(width: 7, height: 7)
-                            Text(entry.stage.label).font(.mono(11, relativeTo: .caption2)).foregroundStyle(Theme.text2)
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 6) {
+                            Swatch(color: entry.stage.color)
+                            Eyebrow(entry.stage.label.uppercased())
                         }
-                        Text(Format.duration(entry.seconds)).font(.mono(12, relativeTo: .caption)).foregroundStyle(Theme.text1)
+                        Text(Format.duration(entry.seconds)).font(.mono(15, relativeTo: .subheadline)).foregroundStyle(Theme.text1)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
+            .padding(.top, 14)
             .accessibilityHidden(true)
         }
-        .cardStyle()
+        .dataCard()
     }
 }
 
-/// The night's headline: an optional score ring beside time asleep (or in bed) and the hours kept.
+/// Stands in for the stages chart on a night the ring didn't stage.
+struct StagesMissingCard: View {
+    let night: Summary.Night
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Eyebrow("STAGES")
+                Spacer()
+                Eyebrow("NOT RECORDED", color: Theme.text1)
+            }
+            Text("No sleep stages for this night. In bed from \(Format.clock(night.start)) to \(Format.clock(night.end)).")
+                .font(.subheadline).foregroundStyle(Theme.text1)
+                .fixedSize(horizontal: false, vertical: true)
+            Text("The ring can stop staging sleep when its battery runs low, while it keeps measuring vitals. The rest of this night's data is unaffected.")
+                .font(.footnote).foregroundStyle(Theme.text2)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .dataCard()
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The night's headline: time asleep (or in bed), the hours kept, and the ring's score beside them.
 struct NightSummaryCard: View {
     let night: Summary.Night
+    let hasStages: Bool
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 14)) : AnyLayout(HStackLayout(spacing: 18))
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 14)) : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
         layout {
-            if let score = night.sleepScore?.score {
-                ZStack {
-                    Circle().stroke(Theme.track, lineWidth: 6)
-                    Circle().trim(from: 0, to: min(max(score / 100, 0), 1))
-                        .stroke(score >= 70 ? Theme.green : Theme.amber, style: StrokeStyle(lineWidth: 6, lineCap: .round))
-                        .rotationEffect(.degrees(-90))
-                    Text(Format.number(score)).font(.mono(24, relativeTo: .title2)).foregroundStyle(Theme.text1)
+            VStack(alignment: .leading, spacing: 0) {
+                if hasStages, let asleep = night.asleepSeconds {
+                    Eyebrow("TIME ASLEEP")
+                    Figure(Format.duration(asleep)).padding(.top, 6)
+                    FigureNote("in bed \(Format.duration(night.inBedSeconds))").padding(.top, 6)
+                } else {
+                    Eyebrow("TIME IN BED")
+                    Figure(Format.duration(night.inBedSeconds)).padding(.top, 6)
                 }
-                .frame(width: 78, height: 78)
-                .accessibilityElement()
-                .accessibilityLabel("Sleep score")
-                .accessibilityValue("\(Int(score.rounded())) out of 100")
-            }
-            VStack(alignment: .leading, spacing: 6) {
-                Eyebrow(night.asleepSeconds == nil ? "IN BED" : "ASLEEP")
-                Text(Format.duration(night.asleepSeconds ?? night.inBedSeconds))
-                    .font(.mono(28, weight: .light, relativeTo: .title)).foregroundStyle(Theme.text1)
-                Text("\(Format.clock(night.start)) → \(Format.clock(night.end))")
-                    .font(.mono(12, relativeTo: .caption)).foregroundStyle(Theme.text2)
+                FigureNote("\(Format.clock(night.start)) → \(Format.clock(night.end))")
+                    .padding(.top, hasStages && night.asleepSeconds != nil ? 0 : 6)
                     .accessibilityLabel("From \(Format.clock(night.start)) to \(Format.clock(night.end))")
             }
+            .accessibilityElement(children: .combine)
             Spacer(minLength: 0)
+            if hasStages, let score = night.sleepScore?.score {
+                VStack(spacing: 6) {
+                    ScoreRing(score: score)
+                    Eyebrow("SCORE").accessibilityHidden(true)
+                }
+            } else if !hasStages {
+                VStack(alignment: typeSize.isAccessibilitySize ? .leading : .trailing, spacing: 3) {
+                    Eyebrow("TIME ASLEEP")
+                    Text("—").font(.mono(17, relativeTo: .body)).foregroundStyle(Theme.text1)
+                    Text("needs stages").font(.mono(11, relativeTo: .caption2)).foregroundStyle(Theme.text2)
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Time asleep needs stages")
+            }
         }
-        .cardStyle(vertical: 18)
+        .dataCard()
     }
 }

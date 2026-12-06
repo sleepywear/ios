@@ -13,12 +13,12 @@ Mono eyebrows, grouped cards, Liquid Glass chrome).
 - Use an existing pairing key
 - Sync the ring's history into a local SQLite database
 - Factory-reset the ring, or forget it on this iPhone
-- Sleep: night summary, stages when the ring reports them, vitals through the night, movement
+- Sleep: night summary, stages when the ring reports them, vitals through the night, movement, HRV detail, week and month
 - Heart: latest reading, hourly range over 24 hours, nightly resting HR and HRV trends
 - Activity: estimated steps, energy, intensity through the day
 - Ring: battery history, and a switch for each measurement the ring can run
 
-Not yet: week and month views, background sync, Apple Health export, tests, App Store icon polish.
+Not yet: background sync, Apple Health export, tests, App Store icon polish.
 
 Run with `-demo` (debug builds) to see every screen filled with synthetic data.
 

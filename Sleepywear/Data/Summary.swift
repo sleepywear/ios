@@ -216,6 +216,16 @@ enum Format {
         return "\(minutes / 60)h \(String(format: "%02d", minutes % 60))m"
     }
 
+    /// "7.4h", for labels too narrow for a full duration.
+    static func hours(_ seconds: Int) -> String {
+        String(format: "%.1fh", Double(seconds) / 3600)
+    }
+
+    /// "8.2k" above a thousand, the number itself below.
+    static func compact(_ value: Double) -> String {
+        value >= 1000 ? String(format: "%.1fk", value / 1000) : String(format: "%.0f", value)
+    }
+
     static func clock(_ date: Date) -> String {
         date.formatted(date: .omitted, time: .shortened)
     }

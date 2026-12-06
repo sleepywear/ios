@@ -21,6 +21,10 @@ enum Theme {
     static let violet = Color("violet")
     static let indigo = Color("indigo")
     static let track = Color("track")
+    /// Chart gridlines and baselines, a step quieter than a card's border.
+    static let grid = Color("grid")
+    /// Destructive actions (forget, factory reset).
+    static let danger = Color("danger")
 }
 
 @MainActor

@@ -14,6 +14,11 @@ extension MeasurementStatus: @retroactive @unchecked Sendable {}
 extension RingMeasurement: @retroactive @unchecked Sendable {}
 extension MeasurementState: @retroactive @unchecked Sendable {}
 
+struct SyncStats: Sendable, Equatable {
+    var seconds: Double
+    var events: Int
+}
+
 /// What the local database knows about the ring, for the home screen.
 struct RingSnapshot: Sendable {
     struct EventCount: Sendable, Identifiable {
@@ -93,6 +98,22 @@ final class RingStore {
     }
     /// A key minted moments ago that the user has not yet confirmed backing up.
     private(set) var unconfirmedKey: String?
+    /// When this iPhone first paired with (or was given the key to) the ring.
+    private(set) var pairedAt = UserDefaults.standard.object(forKey: RingStore.pairedAtDefaultsKey) as? Date
+    /// How long the last sync took and how many events it brought over.
+    private(set) var lastSyncStats = RingStore.savedSyncStats()
+    /// How far the sync under way has got, 0–1; nil when no sync is running or its size isn't known yet.
+    private(set) var syncProgress: Double?
+    /// Whether the database is copied to private iCloud after each sync.
+    var backsUpToCloud = UserDefaults.standard.object(forKey: RingStore.backupDefaultsKey) as? Bool ?? true {
+        didSet {
+            UserDefaults.standard.set(backsUpToCloud, forKey: Self.backupDefaultsKey)
+            if backsUpToCloud { Task { await backUpToCloud() } }
+        }
+    }
+    /// True while the phone is still looking for the ring, the one stage that can be abandoned safely.
+    private(set) var isSearching = false
+    private var currentLink: RingLink?
 
     var isBusy: Bool {
         if case .working = activity { true } else { false }
@@ -101,6 +122,17 @@ final class RingStore {
     var isPaired: Bool { keyHex != nil }
 
     private static let serialDefaultsKey = "ring.serial"
+    private static let pairedAtDefaultsKey = "ring.pairedAt"
+    private static let syncStatsDefaultsKey = "ring.lastSyncStats"
+    private static let backupDefaultsKey = "cloud.backupOn"
+    private static let searchingStage = "Looking for your ring…"
+
+    /// Size of the database and its write-ahead log on this iPhone.
+    var databaseBytes: Int64 {
+        ["", "-wal"].reduce(0) { total, suffix in
+            total + ((try? FileManager.default.attributesOfItem(atPath: Self.dbPath + suffix)[.size] as? Int64) ?? 0)
+        }
+    }
 
     private static let dbPath: String = {
         let directory = URL.applicationSupportDirectory
@@ -130,6 +162,7 @@ final class RingStore {
         RingKeychain.save(.init(keyHex: report.keyHex, serial: report.serial))
         keyHex = report.keyHex
         remember(serial: report.serial)
+        rememberPairing()
         unconfirmedKey = report.keyHex
         Haptics.success()
         // A ring paired here starts with most measurements off; nothing else will turn them on.
@@ -142,6 +175,7 @@ final class RingStore {
         guard let normalised = Self.normalise(key: key) else { return false }
         RingKeychain.save(.init(keyHex: normalised, serial: nil))
         keyHex = normalised
+        rememberPairing()
         return true
     }
 
@@ -155,10 +189,15 @@ final class RingStore {
             Task { @MainActor in self?.show(stage: stage, bytesLeft: bytesLeft, events: events) }
         }
         let dbPath = Self.dbPath
+        let started = Date.now
+        syncTotalBytes = nil
+        defer { syncProgress = nil }
         guard let report = await withRing("Authenticating…", {
             try await $0.sync(dbPath: dbPath, keyHex: keyHex, progress: relay)
         }) else { return }
         remember(serial: report.serial)
+        lastSyncStats = SyncStats(seconds: Date.now.timeIntervalSince(started), events: Int(report.eventsSynced))
+        UserDefaults.standard.set([lastSyncStats!.seconds, Double(lastSyncStats!.events)], forKey: Self.syncStatsDefaultsKey)
         await refreshSnapshot()
         Haptics.success()
         Task { await backUpToCloud() }
@@ -208,6 +247,10 @@ final class RingStore {
         serial = nil
         snapshot = nil
         measurements = nil
+        pairedAt = nil
+        lastSyncStats = nil
+        UserDefaults.standard.removeObject(forKey: Self.pairedAtDefaultsKey)
+        UserDefaults.standard.removeObject(forKey: Self.syncStatsDefaultsKey)
         data = nil
         dataProblem = nil
         UserDefaults.standard.removeObject(forKey: Self.serialDefaultsKey)
@@ -218,6 +261,12 @@ final class RingStore {
 
     func dismissFailure() {
         if case .failed = activity { activity = .idle }
+    }
+
+    /// Stops looking for the ring. Once connected, an operation runs to the end so the ring is never left half-written.
+    func cancelSearch() {
+        guard isSearching else { return }
+        currentLink?.cancelConnect()
     }
 
     // MARK: Internals
@@ -245,10 +294,14 @@ final class RingStore {
                                         onDrop: @escaping @Sendable (String) -> Void,
                                         _ operation: @MainActor () async throws -> T) async -> T? {
         guard !isBusy else { return nil }
-        activity = .working("Looking for your ring…")
+        activity = .working(Self.searchingStage)
+        currentLink = link
+        isSearching = true
         UIApplication.shared.isIdleTimerDisabled = true
         defer {
             link.disconnect()
+            currentLink = nil
+            isSearching = false
             UIApplication.shared.isIdleTimerDisabled = false
         }
         do {
@@ -257,10 +310,14 @@ final class RingStore {
                 onFrame: onFrame,
                 onDrop: onDrop
             )
+            isSearching = false
             activity = .working(label)
             let value = try await operation()
             activity = .idle
             return value
+        } catch is CancellationError {
+            activity = .idle
+            return nil
         } catch {
             activity = .failed(Self.describe(error))
             Haptics.failure()
@@ -274,9 +331,26 @@ final class RingStore {
         case "auth": activity = .working("Authenticating…")
         case "setup": activity = .working("Preparing the ring…")
         default:
+            if bytesLeft > 0 {
+                let total = max(syncTotalBytes ?? bytesLeft, bytesLeft)
+                syncTotalBytes = total
+                syncProgress = 1 - Double(bytesLeft) / Double(total)
+            }
             let remaining = bytesLeft > 0 ? " · \(ByteCountFormatter.string(fromByteCount: Int64(bytesLeft), countStyle: .file)) left" : ""
             activity = .working("Syncing · \(events.formatted()) events\(remaining)")
         }
+    }
+
+    private var syncTotalBytes: UInt64?
+
+    private func rememberPairing() {
+        pairedAt = .now
+        UserDefaults.standard.set(pairedAt, forKey: Self.pairedAtDefaultsKey)
+    }
+
+    private static func savedSyncStats() -> SyncStats? {
+        guard let values = UserDefaults.standard.array(forKey: syncStatsDefaultsKey) as? [Double], values.count == 2 else { return nil }
+        return SyncStats(seconds: values[0], events: Int(values[1]))
     }
 
     private func remember(serial: String) {
@@ -304,7 +378,7 @@ final class RingStore {
     }
 
     private func backUpToCloud() async {
-        guard let serial, cloud != .backingUp else { return }
+        guard backsUpToCloud, let serial, cloud != .backingUp else { return }
         guard await CloudBackup.isAvailable() else { cloud = .unavailable; return }
         cloud = .backingUp
         do {
