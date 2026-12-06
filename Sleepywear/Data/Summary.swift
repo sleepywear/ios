@@ -108,6 +108,23 @@ struct Summary: Decodable, Sendable {
             }
         }
 
+        /// The night's middle reading, which one stray sample can't drag the way it drags the core's mean.
+        var spo2Typical: Double? {
+            let readings = points(\.spo2).map(\.value)
+            return readings.count >= 10 ? VitalPoint.percentile(readings, 0.5).rounded() : spo2Mean
+        }
+
+        /// The lowest heart rate held for ten minutes: the lowest mean of two back-to-back five-minute
+        /// averages, as Oura samples its nightly low (Dial 2025). The core takes the single lowest
+        /// five-minute average, which noise pulls down.
+        var sustainedLowestHR: Double? {
+            let hr = points(\.hr)
+            return zip(hr, hr.dropFirst())
+                .filter { $1.date.timeIntervalSince($0.date) <= 6 * 60 }
+                .map { ($0.value + $1.value) / 2 }
+                .min()
+        }
+
         /// The ring's own staging, one code per 30-second epoch from the start of the night.
         var stageSegments: [StageSegment] {
             var segments: [StageSegment] = []
@@ -151,6 +168,8 @@ struct Summary: Decodable, Sendable {
         var totalKcal: Double?
         var steps: Double?
         var distanceM: Double?
+        /// Minutes at 3 METs or more. The app works this out itself; the core doesn't report it.
+        var activeMinutes: Int?
     }
 
     var nights: [Night]
@@ -256,10 +275,14 @@ struct DayVitals: Sendable {
             guard let at = event.unixS, at >= cutoff, let seconds = event.decoded?.motionSeconds else { return nil }
             return VitalPoint(date: Date(timeIntervalSince1970: at), value: seconds)
         }
-        // The ring reports a red/infrared ratio; the core's calibration turns it into a percentage.
+        // The ring reports a red/infrared ratio; Oura's calibration turns it into a percentage. Ratios
+        // outside 0.40–1.45 (above 100% or below about 70%) are artefacts, not readings, so they're
+        // dropped rather than pinned to an edge. The floor is 70, where oximeter accuracy is tested
+        // (ISO 80601-2-61), not the core's 85, which would hide real dips (Nitzan 2014).
         let saturation = oxygen.flatMap { event -> [(Double, Double)] in
             guard let at = event.unixS, at >= cutoff else { return [] }
-            return (event.decoded?.r ?? []).filter { $0 > 0 }.map { r in (at, min(max(105.2 - 5.1 * r - 13.4 * r * r, 85), 100)) }
+            return (event.decoded?.r ?? []).filter { (0.40...1.45).contains($0) }
+                .map { r in (at, min(max(105.2 - 5.1 * r - 13.4 * r * r, 70), 100)) }
         }
         return DayVitals(heartRate: buckets(heart, seconds: 300), hrv: buckets(hrv, seconds: 300),
                          spo2: buckets(saturation, seconds: 300), movement: moved.sorted { $0.date < $1.date },
@@ -284,11 +307,13 @@ struct DayVitals: Sendable {
 struct PulseWave: Sendable, Identifiable {
     let start: Date
     let samples: [Double]
+    /// Readings a second, timed from the burst's own records when they span long enough to tell.
+    var samplesPerSecond = Self.nominalRate
     var id: Date { start }
 
-    /// Rough sample rate: Oura's own model takes 1,500 samples as one ten-second segment.
-    static let samplesPerSecond = 150.0
-    var seconds: Double { Double(samples.count) / Self.samplesPerSecond }
+    /// The fallback: Oura's own model takes 1,500 samples as one ten-second segment.
+    static let nominalRate = 150.0
+    var seconds: Double { Double(samples.count) / samplesPerSecond }
 
     /// Groups events less than two seconds apart into bursts, newest last, keeping the last eight.
     fileprivate static func bursts(_ events: [DayVitals.Event]) -> [PulseWave] {
@@ -296,7 +321,7 @@ struct PulseWave: Sendable, Identifiable {
             event.unixS.flatMap { at in event.decoded.map { (at, $0) } }
         }
         .sorted { $0.0 < $1.0 }
-        var bursts: [(start: Double, last: Double, samples: [Double])] = []
+        var bursts: [(start: Double, last: Double, samples: [Double], firstCount: Int, lastCount: Int)] = []
         for (at, decoded) in ordered {
             var samples = decoded.ppgSamples ?? []
             guard !samples.isEmpty else { continue }
@@ -307,12 +332,21 @@ struct PulseWave: Sendable, Identifiable {
                 }
                 bursts[bursts.count - 1].samples += samples
                 bursts[bursts.count - 1].last = at
+                bursts[bursts.count - 1].lastCount = samples.count
             } else {
-                bursts.append((at, at, samples))
+                bursts.append((at, at, samples, samples.count, samples.count))
             }
         }
         return bursts.suffix(8).filter { $0.samples.count >= 300 }
-            .map { PulseWave(start: Date(timeIntervalSince1970: $0.start), samples: $0.samples) }
+            .map { burst in
+                // Between the first record's time and the last's lie all the readings but one record's
+                // worth, whichever end the ring stamps; average the two readings of that.
+                let span = burst.last - burst.start
+                let between = Double(2 * burst.samples.count - burst.firstCount - burst.lastCount) / 2
+                let rate = span >= 1 ? between / span : 0
+                return PulseWave(start: Date(timeIntervalSince1970: burst.start), samples: burst.samples,
+                                 samplesPerSecond: (50...400).contains(rate) ? rate : nominalRate)
+            }
     }
 }
 
@@ -334,6 +368,15 @@ struct RingData: Sendable {
         var data = try decode(summary: summaryJson(dbPath: dbPath, tzOffset: offset),
                               hourly: hourlyHrJson(dbPath: dbPath, tzOffset: offset, days: 7))
         data.day = DayVitals.load(dbPath: dbPath)
+        // The core's step and energy sums use a flat cadence, a fixed stride and a whole day of
+        // resting energy; recount each day from the ring's minutes instead (see `ActivityMath`).
+        let body = BodyProfile.load(dbPath: dbPath) ?? BodyProfile()
+        if data.summary.activityDaily == nil { data.summary.activityDaily = [:] }
+        for (key, totals) in ActivityMath.days(ActivityMath.minutes(dbPath: dbPath), body: body) {
+            data.summary.activityDaily?[key] = Summary.ActivityDay(activeKcal: totals.activeKcal.rounded(), totalKcal: totals.totalKcal.rounded(),
+                                                                   steps: totals.steps, distanceM: totals.distanceM.rounded(),
+                                                                   activeMinutes: totals.activeMinutes)
+        }
         return data
     }
 
@@ -344,8 +387,12 @@ struct RingData: Sendable {
         if let failure = try? decoder.decode(Failure.self, from: Data(summary.utf8)) {
             throw LoadError.core(failure.error)
         }
-        return RingData(summary: try decoder.decode(Summary.self, from: Data(summary.utf8)),
-                        hourly: try? decoder.decode(HourlyHeart.self, from: Data(hourly.utf8)))
+        var decoded = try decoder.decode(Summary.self, from: Data(summary.utf8))
+        for index in decoded.nights.indices {
+            let night = decoded.nights[index]
+            if let sustained = night.sustainedLowestHR { decoded.nights[index].rhr = sustained.rounded() }
+        }
+        return RingData(summary: decoded, hourly: try? decoder.decode(HourlyHeart.self, from: Data(hourly.utf8)))
     }
 }
 

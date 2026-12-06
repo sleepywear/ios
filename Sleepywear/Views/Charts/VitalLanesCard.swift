@@ -37,7 +37,7 @@ struct VitalsTimelineCard: View {
 
     private static let laneHeight: CGFloat = 52
     private static let movementHeight: CGFloat = 40
-    private static let labelColumn: CGFloat = 46
+    private static let labelColumn: CGFloat = 54
 
     private var height: CGFloat {
         36 + CGFloat(lanes.count) * Self.laneHeight + (movement.isEmpty ? 0 : Self.movementHeight)
@@ -110,6 +110,11 @@ struct VitalsTimelineCard: View {
             plot.strokeRuns(VitalPoint.runs(lane.points).map { $0.map { CGPoint(x: scale.x($0.date), y: y.y($0.value)) } },
                             color: lane.color)
             context.draw(ChartText.label(lane.title), at: CGPoint(x: 0, y: top + 9), anchor: .leading)
+            // Each row scales to its own range, so print the range: the values are readable without scrubbing.
+            if let low = values.min(), let high = values.max() {
+                context.draw(ChartText.axis(low == high ? lane.text(low) : "\(lane.text(low))–\(lane.text(high))", color: Theme.text3, size: 9),
+                             at: CGPoint(x: 0, y: top + 24), anchor: .leading)
+            }
             if let selected, let nearest = lane.points.nearest(to: selected, within: 900) {
                 let point = CGPoint(x: scale.x(nearest.date), y: y.y(nearest.value))
                 plot.ringDot(at: point, color: lane.color)
@@ -150,7 +155,7 @@ struct MovementCard: View {
     @State private var width: CGFloat = 0
 
     var body: some View {
-        let restless = points.filter { $0.value >= 5 }.count
+        let restless = Self.restlessStretches(points)
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
                 Eyebrow("MOVEMENT").accessibilityAddTraits(.isHeader)
@@ -192,8 +197,30 @@ struct MovementCard: View {
                 .accessibilityElement()
                 .accessibilityLabel("Movement through the night. Taller bars mean more movement.")
                 .accessibilityValue("\(restless) restless \(restless == 1 ? "stretch" : "stretches")")
+                ChartNote("Restless: at least 5 seconds of movement in two windows in a row. Our own threshold; actigraphy has no standard one (Smith 2018).")
+                    .padding(.top, 6)
             }
         }
         .dataCard()
+    }
+
+    /// Runs of at least two back-to-back windows with 5 s of movement or more. A lone window is
+    /// more often a twitch than restlessness, as actigraphy counts bouts of at least a minute.
+    static func restlessStretches(_ points: [VitalPoint]) -> Int {
+        let gaps = zip(points.dropFirst(), points).map { $0.date.timeIntervalSince($1.date) }.sorted()
+        let window = gaps.isEmpty ? 30 : gaps[gaps.count / 2]
+        var stretches = 0, run = 0
+        var previous: Date?
+        for point in points {
+            let adjacent = previous.map { point.date.timeIntervalSince($0) <= window * 1.5 } ?? false
+            if point.value >= 5 {
+                run = adjacent ? run + 1 : 1
+                if run == 2 { stretches += 1 }
+            } else {
+                run = 0
+            }
+            previous = point.date
+        }
+        return stretches
     }
 }

@@ -18,7 +18,7 @@ struct ActivityScreen: View {
             }
             IntensityCard(profile: day.flatMap { store.data?.summary.activityProfile?[$0.key] } ?? [],
                           day: selected, isToday: isToday, lastSync: store.snapshot?.lastSync, pairedAt: store.pairedAt,
-                          distance: day?.totals.distanceM)
+                          distance: day?.totals.distanceM, counted: day?.totals.activeMinutes)
             WeekStepsCard(days: days, selection: Binding(get: { selected }, set: { picked = $0 }))
         }
     }
@@ -34,7 +34,7 @@ struct ActivityScreen: View {
             Figure(Self.count(steps)).padding(.top, 8)
             FigureNote(upTo(isToday: isToday)).padding(.top, 4)
             Text(empty ? "Nothing yet. Movement is counted from the moment the ring is paired and arrives with the next sync."
-                       : "Estimated from the ring’s motion sensor. It is not an exact count.")
+                       : "Estimated from how hard you moved each minute, using the walking pace that goes with that effort (Tudor-Locke 2020). Cycling and other exercise without steps can add some. Rings tend to count 1,000–4,000 more steps a day than a pedometer (Kristiansson 2023).")
                 .font(.footnote).foregroundStyle(Theme.text2)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 8)
@@ -61,11 +61,14 @@ struct IntensityCard: View {
     let lastSync: Date?
     let pairedAt: Date?
     let distance: Double?
+    /// Minutes at 3 METs or more, counted minute by minute; nil falls back to the quarter hours.
+    var counted: Int?
 
     var body: some View {
         let start = Calendar.current.startOfDay(for: day)
         let domain = start...start.addingTimeInterval(24 * 3600)
-        let activeMinutes = profile.filter { $0 >= 1.5 }.count * 15
+        // Moderate or vigorous: 3 METs or more (Piercy 2018). A bucket holds the mean effort above rest, MET − 1.
+        let activeMinutes = counted ?? profile.filter { $0 >= 2 }.count * 15
         let syncedUpTo = isToday ? lastSync.flatMap { domain.contains($0) ? $0 : nil } : nil
         let paired = pairedAt.flatMap { domain.contains($0) ? $0 : nil }
         VStack(alignment: .leading, spacing: 0) {
@@ -114,7 +117,7 @@ struct IntensityCard: View {
             .accessibilityLabel("Activity intensity in 15-minute buckets. Taller bars mean more intense movement.")
             .accessibilityValue(profile.isEmpty ? "No data yet" : "\(activeMinutes) active minutes"
                                 + (syncedUpTo.map { ". Data ends at \(Format.clock($0)), the last sync" } ?? ""))
-            ChartNote("15-minute buckets. Taller is more intense.\(syncedUpTo != nil || (profile.isEmpty && !isToday) ? " Hatched: not synced yet." : "")")
+            ChartNote("15-minute buckets. Taller is more intense. Active minutes are minutes at moderate or vigorous effort, 3 METs or more (Piercy 2018).\(syncedUpTo != nil || (profile.isEmpty && !isToday) ? " Hatched: not synced yet." : "")")
                 .padding(.top, 6)
         }
         .dataCard()
@@ -172,7 +175,7 @@ struct WeekStepsCard: View {
                 if let steps {
                     Text(Format.compact(steps)).font(.mono(10, relativeTo: .caption2)).foregroundStyle(Theme.text1)
                         .padding(.bottom, 4)
-                    let shape = RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    let shape = UnevenRoundedRectangle(topLeadingRadius: 4, topTrailingRadius: 4, style: .continuous)
                     Group {
                         if today {
                             shape.strokeBorder(Theme.green, lineWidth: 1.5)

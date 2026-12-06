@@ -102,7 +102,7 @@ extension GraphicsContext {
     }
 
     /// A polyline through the points, lifted wherever a run of readings ends.
-    func strokeRuns(_ runs: [[CGPoint]], color: Color, width: CGFloat = 1.5) {
+    func strokeRuns(_ runs: [[CGPoint]], color: Color, width: CGFloat = 2) {
         var path = Path()
         for run in runs {
             guard let first = run.first else { continue }
@@ -142,6 +142,12 @@ extension GraphicsContext {
             let left = max(scale.x(gap.lowerBound), scale.x0), right = min(scale.x(gap.upperBound), scale.x1)
             hatch(CGRect(x: left, y: top, width: right - left, height: bottom - top))
         }
+    }
+
+    /// A bar rising from its baseline: rounded at the data end, square where it meets the axis.
+    func fillColumn(_ rect: CGRect, color: Color, radius: CGFloat = 4) {
+        let r = min(radius, rect.width / 2, rect.height)
+        fill(UnevenRoundedRectangle(topLeadingRadius: r, topTrailingRadius: r, style: .continuous).path(in: rect), with: .color(color))
     }
 
     func ringDot(at point: CGPoint, color: Color, radius: CGFloat = 3, width: CGFloat = 1.5) {

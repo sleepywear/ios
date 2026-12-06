@@ -24,6 +24,10 @@ struct NightSlot: Identifiable {
 struct NightlyTrendChart: View {
     let slots: [NightSlot]
     let color: Color
+    var decimals = 0
+
+    /// Room on the left for the highest and lowest night, which double as the value axis.
+    private static let labelColumn: CGFloat = 34
 
     var body: some View {
         let values = slots.compactMap(\.value)
@@ -32,12 +36,20 @@ struct NightlyTrendChart: View {
             let low = values.min() ?? 0, high = values.max() ?? 1
             let pad = max((high - low) * 0.15, 1)
             let y = ValueScale(low: low - pad, high: high + pad, top: 6, bottom: 56)
-            let step = (size.width - 12) / CGFloat(slots.count - 1)
-            func x(_ index: Int) -> CGFloat { 6 + CGFloat(index) * step }
+            let left = Self.labelColumn
+            let step = (size.width - left - 6) / CGFloat(slots.count - 1)
+            func x(_ index: Int) -> CGFloat { left + CGFloat(index) * step }
+            if !values.isEmpty {
+                for value in low == high ? [high] : [high, low] {
+                    context.horizontalLine(at: y.y(value).rounded() + 0.5, from: left - 4, to: size.width, color: Theme.grid)
+                    context.draw(ChartText.axis(Format.number(value, decimals: decimals), color: Theme.text3, size: 9),
+                                 at: CGPoint(x: 0, y: y.y(value)), anchor: .leading)
+                }
+            }
             context.horizontalLine(at: 64.5, from: 0, to: size.width, color: Theme.grid)
             if values.count > 2 {
                 let q1 = y.y(VitalPoint.percentile(values, 0.25)), q3 = y.y(VitalPoint.percentile(values, 0.75))
-                context.fill(Path(roundedRect: CGRect(x: 0, y: q3, width: size.width, height: max(q1 - q3, 2)), cornerRadius: 2),
+                context.fill(Path(roundedRect: CGRect(x: left - 4, y: q3, width: size.width - left + 4, height: max(q1 - q3, 2)), cornerRadius: 2),
                              with: .color(color.opacity(0.13)))
             }
             var runs: [[CGPoint]] = [[]]
@@ -46,8 +58,8 @@ struct NightlyTrendChart: View {
                     runs[runs.count - 1].append(CGPoint(x: x(index), y: y.y(value)))
                 } else {
                     if !(runs.last?.isEmpty ?? true) { runs.append([]) }
-                    let left = index == 0 ? 0 : x(index) - step / 2, right = index == slots.count - 1 ? size.width : x(index) + step / 2
-                    context.hatch(CGRect(x: left, y: 0, width: right - left, height: 64), edges: false)
+                    let from = index == 0 ? left - 4 : x(index) - step / 2, to = index == slots.count - 1 ? size.width : x(index) + step / 2
+                    context.hatch(CGRect(x: from, y: 0, width: to - from, height: 64), edges: false)
                 }
             }
             context.strokeRuns(runs.filter { $0.count > 1 }, color: color)
@@ -61,7 +73,7 @@ struct NightlyTrendChart: View {
                 }
             }
             if let first = slots.first, let last = slots.last {
-                context.draw(ChartText.axis(Self.dayLabel(first.day)), at: CGPoint(x: 0, y: 76), anchor: .leading)
+                context.draw(ChartText.axis(Self.dayLabel(first.day)), at: CGPoint(x: left - 4, y: 76), anchor: .leading)
                 context.draw(ChartText.axis(Self.dayLabel(last.day)), at: CGPoint(x: size.width, y: 76), anchor: .trailing)
             }
         }
@@ -94,7 +106,7 @@ struct NightlyTrendCard: View {
             }
             .padding(.top, 10)
             .accessibilityElement(children: .combine)
-            NightlyTrendChart(slots: slots, color: color).padding(.top, 12)
+            NightlyTrendChart(slots: slots, color: color, decimals: decimals).padding(.top, 12)
             ChartNote("\(slots.count) nights\(missing > 0 ? " · \(missing) without data, hatched" : "")").padding(.top, 6)
         }
         .dataCard()

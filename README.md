@@ -17,6 +17,7 @@ Mono eyebrows, grouped cards, Liquid Glass chrome).
 - Heart: latest reading, hourly range over 24 hours, the last day's heart rate, HRV, blood oxygen and movement, the raw pulse waveform, nightly resting HR and HRV trends
 - Activity: estimated steps, energy, intensity through the day
 - Ring: battery history, a switch for each measurement the ring can run, and a raw data browser (every event type, decoded fields, SQLite and research CSV export)
+- Every figure the app works out is checked against published studies, with sources in the app (Settings › Methods & sources); see [docs/evidence.md](docs/evidence.md)
 
 Not yet: background sync, Apple Health export, tests, App Store icon polish.
 

@@ -76,6 +76,9 @@ struct SettingsSheet: View {
                         .padding(.horizontal, 16)
                         .cardSurface()
                     }
+                    if !store.isDemo {
+                        section("YOU") { BodyProfileEditor() }
+                    }
                     if store.isDemo {
                         section("SAMPLE DATA") {
                             Button {
@@ -111,6 +114,18 @@ struct SettingsSheet: View {
                         RowStack {
                             ValueRow("Version", value: Self.version)
                             ValueRow("Ring core", value: coreVersion())
+                            NavigationLink {
+                                MethodsView()
+                            } label: {
+                                HStack {
+                                    Text("Methods & sources").font(.body).foregroundStyle(Theme.text1)
+                                    Spacer()
+                                    Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.text3)
+                                }
+                                .frame(minHeight: 52)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
                         }
                         .padding(.horizontal, 16)
                         .cardSurface()
@@ -187,4 +202,67 @@ struct SettingsSheet: View {
         let info = Bundle.main.infoDictionary
         return "\(info?["CFBundleShortVersionString"] as? String ?? "–") (\(info?["CFBundleVersion"] as? String ?? "–"))"
     }()
+}
+
+/// Age, sex, height and weight: what resting energy, active energy and walking distance scale to.
+struct BodyProfileEditor: View {
+    @Environment(RingStore.self) private var store
+    @State private var draft = BodyProfile()
+    @State private var loaded = false
+
+    var body: some View {
+        let metric = Locale.current.measurementSystem == .metric
+        VStack(alignment: .leading, spacing: 0) {
+            RowStack {
+                Picker(selection: $draft.sex) {
+                    Text("Female").tag(BodyProfile.Sex.female)
+                    Text("Male").tag(BodyProfile.Sex.male)
+                    Text("Other").tag(BodyProfile.Sex.other)
+                } label: {
+                    Text("Sex").foregroundStyle(Theme.text1)
+                }
+                .tint(Theme.text2)
+                .frame(minHeight: 52)
+                stepper("Age", value: $draft.age, in: 13...100, step: 1) { "\(Int($0))" }
+                stepper("Height", value: $draft.heightM, in: 1.2...2.2, step: metric ? 0.01 : 0.0254) { meters in
+                    metric ? "\(Int((meters * 100).rounded())) cm"
+                        : { let inches = Int((meters / 0.0254).rounded()); return "\(inches / 12)′ \(inches % 12)″" }()
+                }
+                stepper("Weight", value: $draft.weightKg, in: 30...250, step: metric ? 1 : 0.4536) { kg in
+                    metric ? "\(Int(kg.rounded())) kg" : "\(Int((kg / 0.4536).rounded())) lb"
+                }
+            }
+            Text(store.bodyProfile == nil
+                 ? "Until you set these, energy and distance assume a 35-year-old who is 170 cm and 70 kg. They stay on this iPhone."
+                 : "Resting energy uses the Mifflin–St Jeor equation (Frankenfield 2005); distance uses a step of 43% of your height (Schantz 2022). These stay on this iPhone.")
+                .font(.footnote).foregroundStyle(Theme.text2)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 6)
+            if draft != (store.bodyProfile ?? BodyProfile()) || store.bodyProfile == nil {
+                Button("Save") { Task { await store.setBodyProfile(draft) } }
+                    .buttonStyle(GlassButtonStyle(height: 44, font: .subheadline.weight(.medium)))
+                    .padding(.top, 12)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 14)
+        .cardSurface()
+        .onAppear {
+            guard !loaded else { return }
+            draft = store.bodyProfile ?? BodyProfile()
+            loaded = true
+        }
+    }
+
+    private func stepper(_ title: String, value: Binding<Double>, in range: ClosedRange<Double>, step: Double,
+                         format: @escaping (Double) -> String) -> some View {
+        Stepper(value: value, in: range, step: step) {
+            HStack {
+                Text(title).foregroundStyle(Theme.text1)
+                Spacer(minLength: 8)
+                Text(format(value.wrappedValue)).font(.mono(15, relativeTo: .body)).foregroundStyle(Theme.text1)
+            }
+        }
+        .frame(minHeight: 52)
+    }
 }

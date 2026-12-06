@@ -96,6 +96,8 @@ final class RingStore {
     private(set) var measurements: [MeasurementStatus]? = RingStore.savedMeasurements() {
         didSet { if !isDemo { Self.save(measurements) } }
     }
+    /// Age, sex, height and weight, which the energy and distance estimates scale to; nil until entered.
+    private(set) var bodyProfile: BodyProfile? = BodyProfile.load(dbPath: RingStore.dbPath)
     /// A key minted moments ago that the user has not yet confirmed backing up.
     private(set) var unconfirmedKey: String?
     /// When this iPhone first paired with (or was given the key to) the ring.
@@ -186,6 +188,16 @@ final class RingStore {
 
     func confirmKeyBackedUp() {
         unconfirmedKey = nil
+    }
+
+    func setBodyProfile(_ profile: BodyProfile) async {
+        do {
+            try profile.save(dbPath: Self.dbPath)
+            bodyProfile = profile
+            await refreshSnapshot()
+        } catch {
+            dataProblem = "Couldn't save your details: \(error.localizedDescription)"
+        }
     }
 
     func startDemo() {

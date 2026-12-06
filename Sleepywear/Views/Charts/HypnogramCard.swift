@@ -3,10 +3,10 @@ import SwiftUI
 extension SleepStage {
     var color: Color {
         switch self {
-        case .wake: Theme.warm
-        case .rem: Theme.violet
-        case .light: Theme.cool
-        case .deep: Theme.indigo
+        case .wake: Theme.stageWake
+        case .rem: Theme.stageREM
+        case .light: Theme.stageLight
+        case .deep: Theme.stageDeep
         }
     }
 }
@@ -81,6 +81,8 @@ struct HypnogramCard: View {
             }
             .padding(.top, 14)
             .accessibilityHidden(true)
+            ChartNote("The ring's estimate, in 30-second steps. It matches a sleep lab on about 4 of every 5 steps and on asleep vs awake about 9 of 10; brief wakes are the least reliable (Svensson 2024; Robbins 2024).")
+                .padding(.top, 12)
         }
         .dataCard()
     }

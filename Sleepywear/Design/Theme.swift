@@ -25,6 +25,11 @@ enum Theme {
     static let grid = Color("grid")
     /// Destructive actions (forget, factory reset).
     static let danger = Color("danger")
+    /// Sleep stages, in lane order. Checked as neighbours for colour-blind separation in both modes.
+    static let stageWake = Color("stageWake")
+    static let stageREM = Color("stageREM")
+    static let stageLight = Color("stageLight")
+    static let stageDeep = Color("stageDeep")
 }
 
 @MainActor

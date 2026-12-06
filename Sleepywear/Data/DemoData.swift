@@ -118,9 +118,10 @@ enum DemoData {
                 let start = today.addingTimeInterval(3600 * (1.5 + Double(burst) * 1.4))
                 let rate = 54 + noise(4)
                 return PulseWave(start: start, samples: (0..<1500).map { index in
-                    let t = Double(index) / PulseWave.samplesPerSecond
+                    let t = Double(index) / PulseWave.nominalRate
                     let phase = (t * rate / 60).truncatingRemainder(dividingBy: 1)
-                    let beat = exp(-pow((phase - 0.15) / 0.06, 2)) + 0.35 * exp(-pow((phase - 0.45) / 0.08, 2))
+                    // A steep systolic rise and a slower fall, as a real pulse has; the sensor reads it upside down.
+                    let beat = exp(-pow((phase - 0.15) / (phase < 0.15 ? 0.04 : 0.1), 2)) + 0.35 * exp(-pow((phase - 0.45) / 0.08, 2))
                     return 52_000 + 900 * sin(t * 0.7) - 1400 * beat + noise(25)
                 })
             })

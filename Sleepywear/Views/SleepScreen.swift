@@ -138,11 +138,10 @@ struct NightView: View {
 
     private func tiles(hasStages: Bool, baseline: Double?) -> some View {
         let temperature = SkinTemperature.tile(night.skinTemp, baseline: baseline)
-        let lowest = night.points(\.hr).min { $0.value < $1.value }
         return MetricGrid {
             detailLink(.restingHeartRate) {
                 MetricTile(title: "RESTING HR", color: Theme.red, value: Format.number(night.rhr),
-                           note: lowest.map { "bpm · lowest, \(Format.clock($0.date))" } ?? "bpm · lowest", spokenTitle: "Resting heart rate")
+                           note: "bpm · lowest 10 min", spokenTitle: "Resting heart rate")
             }
             detailLink(.hrv) {
                 MetricTile(title: "HRV", color: Theme.cool, value: Format.number(night.hrvMs), note: "ms · night average",
@@ -150,11 +149,11 @@ struct NightView: View {
             }
             detailLink(.breathing) {
                 MetricTile(title: "BREATHING", color: Theme.green, value: Format.number(night.breathRate, decimals: 1),
-                           note: night.breathRate == nil ? "Not recorded that night" : "breaths/min · average", spokenTitle: "Breathing rate")
+                           note: night.breathRate == nil ? "Not recorded that night" : Breathing.note(night, in: nights), spokenTitle: "Breathing rate")
             }
             detailLink(.bloodOxygen) {
-                MetricTile(title: "BLOOD OXYGEN", color: Theme.violet, value: Format.number(night.spo2Mean),
-                           note: night.spo2Mean == nil ? "Not recorded that night" : "% · night average")
+                MetricTile(title: "BLOOD OXYGEN", color: Theme.violet, value: Format.number(night.spo2Typical),
+                           note: night.spo2Typical == nil ? "Not recorded that night" : BloodOxygen.note(night))
             }
             detailLink(.skinTemperature) {
                 MetricTile(title: "SKIN TEMP", color: Theme.warm, value: temperature.value, note: temperature.note,
@@ -208,22 +207,64 @@ struct NightView: View {
 }
 
 enum SkinTemperature {
-    /// The median of up to 30 earlier nights; nil until there are three to go on.
+    /// Nights needed before a baseline is shown, and before it spans a whole menstrual cycle.
+    /// Night-to-night spread is about 0.2 °C, so a median of 14 nights is good to about ±0.07 °C (Maijala 2019).
+    static let minimumNights = 14
+    static let settledNights = 28
+
+    /// The median of up to 30 earlier nights; nil until there are 14 to go on.
     static func baseline(before night: Summary.Night, in nights: [Summary.Night]) -> Double? {
         let earlier = nights.filter { $0.startUnix < night.startUnix }.prefix(30).compactMap(\.skinTemp)
-        return earlier.count >= 3 ? VitalPoint.percentile(Array(earlier), 0.5) : nil
+        return earlier.count >= minimumNights ? VitalPoint.percentile(Array(earlier), 0.5) : nil
+    }
+
+    /// How far from usual, in °C. Under 0.3 is ordinary night-to-night change; a cycle's luteal phase
+    /// shifts it about 0.3 (Maijala 2019); fevers average about 0.6 (Smarr 2020).
+    static func size(_ celsius: Double) -> String? {
+        switch abs(celsius) {
+        case 1...: "large change"
+        case 0.5..<1: "notable"
+        case 0.3..<0.5: "mild"
+        default: nil
+        }
     }
 
     /// The night against the baseline once there is one, otherwise the reading itself.
-    static func tile(_ celsius: Double?, baseline: Double?) -> (value: String, note: String) {
+    static func tile(_ celsius: Double?, baseline: Double?, nightsSoFar: Int = 0) -> (value: String, note: String) {
         let fahrenheit = Locale.current.measurementSystem == .us
         let unit = fahrenheit ? "°F" : "°C"
         guard let celsius else { return ("—", "\(unit) · not recorded") }
         guard let baseline else {
-            return (Format.temperature(celsius: celsius).value, "\(unit) · baseline after 3 nights")
+            return (Format.temperature(celsius: celsius).value, "\(unit) · baseline after \(minimumNights) nights")
         }
-        let delta = (celsius - baseline) * (fahrenheit ? 9 / 5 : 1)
-        return ((delta > 0 ? "+" : "") + String(format: "%.1f", delta), "\(unit) vs your baseline")
+        let change = celsius - baseline
+        let delta = change * (fahrenheit ? 9 / 5 : 1)
+        return ((delta > 0 ? "+" : "") + String(format: "%.1f", delta), "\(unit) vs your baseline" + (size(change).map { " · \($0)" } ?? ""))
+    }
+}
+
+enum Breathing {
+    /// "breaths/min · typical", plus how it compares with the median of up to 30 earlier nights once
+    /// there are 14. A rise of 3 or more is rare when well and often comes with an infection (Natarajan 2021).
+    static func note(_ night: Summary.Night, in nights: [Summary.Night]) -> String {
+        let earlier = nights.filter { $0.startUnix < night.startUnix }.prefix(30).compactMap(\.breathRate)
+        guard let rate = night.breathRate, earlier.count >= 14 else { return "breaths/min · typical" }
+        let usual = VitalPoint.percentile(Array(earlier), 0.5)
+        let mean = earlier.reduce(0, +) / Double(earlier.count)
+        let spread = (earlier.map { ($0 - mean) * ($0 - mean) }.reduce(0, +) / Double(earlier.count - 1)).squareRoot()
+        let rise = rate - usual
+        if rise >= min(3, max(1, 2 * spread)) { return String(format: "breaths/min · %.1f above usual", rise) }
+        return "breaths/min · usual for you"
+    }
+}
+
+enum BloodOxygen {
+    /// Share of the night's readings under 90%, the threshold sleep studies count time below (Baumert 2020).
+    static func note(_ night: Summary.Night) -> String {
+        let readings = night.points(\.spo2)
+        guard readings.count >= 10 else { return "% · typical" }
+        let below = Double(readings.filter { $0.value < 90 }.count) / Double(readings.count) * 100
+        return below < 0.5 ? "% · typical · none under 90" : String(format: "%% · typical · %.0f%% under 90", below)
     }
 }
 
@@ -285,7 +326,7 @@ struct SleepRangeView: View {
             .padding(.top, 10)
             .accessibilityElement(children: .combine)
             NightBarsChart(slots: slots, color: Theme.indigo).padding(.top, 12)
-            ChartNote("Time asleep, or time in bed on nights without stages. Hatched: no night recorded.").padding(.top, 6)
+            ChartNote("Time asleep, or time in bed on nights without stages. Dashed: 7 hours, the least adults should regularly sleep (Watson 2015). Hatched: no night recorded.").padding(.top, 6)
         }
         .dataCard()
         NightlyTrendCard(title: "RESTING HR · NIGHTLY", color: Theme.red, unit: "bpm",
@@ -301,20 +342,23 @@ struct SleepRangeView: View {
 struct NightBarsChart: View {
     let slots: [NightSlot]
     let color: Color
+    /// Seven hours, the least adults should regularly sleep (Watson 2015).
+    static let recommended: Double = 7 * 3600
 
     var body: some View {
         Canvas { context, size in
             guard !slots.isEmpty else { return }
-            let high = max(slots.compactMap(\.value).max() ?? 1, 1)
+            let high = max(slots.compactMap(\.value).max() ?? 1, Self.recommended)
             let slot = size.width / CGFloat(slots.count)
             let width = min(22, slot * 0.6)
             context.horizontalLine(at: 96.5, from: 0, to: size.width, color: Theme.grid)
+            let target = 96 - 74 * CGFloat(Self.recommended / high)
             for (index, night) in slots.enumerated() {
                 let center = slot * (CGFloat(index) + 0.5)
                 if let value = night.value {
                     let height = max(4, 74 * CGFloat(value / high))
                     let rect = CGRect(x: center - width / 2, y: 96 - height, width: width, height: height)
-                    context.fill(Path(roundedRect: rect, cornerRadius: min(5, width / 2)), with: .color(color))
+                    context.fillColumn(rect, color: color)
                     if slots.count <= 7 {
                         context.draw(ChartText.axis(Format.hours(Int(value)), color: Theme.text1), at: CGPoint(x: center, y: 96 - height - 8), anchor: .center)
                     }
@@ -326,6 +370,12 @@ struct NightBarsChart: View {
                     context.draw(ChartText.axis(label), at: CGPoint(x: center, y: 108), anchor: .center)
                 }
             }
+            // The adult minimum (AASM/SRS consensus, Watson 2015), drawn over the bars so short nights read at a glance.
+            var line = Path()
+            line.move(to: CGPoint(x: 0, y: target.rounded() + 0.5))
+            line.addLine(to: CGPoint(x: size.width, y: target.rounded() + 0.5))
+            context.stroke(line, with: .color(Theme.text2.opacity(0.8)), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+            context.drawHaloed(ChartText.axis("7h", color: Theme.text2, size: 9), at: CGPoint(x: size.width, y: target - 7), anchor: .trailing)
         }
         .frame(height: 114)
         .accessibilityElement()
@@ -378,8 +428,9 @@ enum Vital: String, Identifiable {
     /// The night's headline figure and what it is.
     var headline: String {
         switch self {
-        case .restingHeartRate: "RESTING · LOWEST 5 MIN"
+        case .restingHeartRate: "RESTING · LOWEST 10 MIN"
         case .skinTemperature: "NIGHT · RING'S ESTIMATE"
+        case .breathing, .bloodOxygen: "NIGHT · MEDIAN"
         default: "NIGHT AVERAGE"
         }
     }
@@ -389,7 +440,7 @@ enum Vital: String, Identifiable {
         case .restingHeartRate: night.rhr
         case .hrv: night.hrvMs
         case .breathing: night.breathRate
-        case .bloodOxygen: night.spo2Mean
+        case .bloodOxygen: night.spo2Typical
         case .skinTemperature: night.skinTemp.map(convert)
         }
     }
@@ -410,19 +461,34 @@ enum Vital: String, Identifiable {
         Self.fahrenheit ? celsius * 9 / 5 + 32 : celsius
     }
 
-    var about: String {
-        let closing = " sleepywear shows what the ring recorded. It does not interpret it."
-        return switch self {
+    /// How the figure is worked out, then how far to trust it.
+    var about: (method: String, accuracy: String) {
+        switch self {
         case .restingHeartRate:
-            "Heart rate from the ring's optical sensor, in beats per minute. Resting heart rate is the night's lowest five-minute average." + closing
+            ("Heart rate from the ring's optical sensor, averaged by the ring over five minutes at a time. Resting heart rate is the lowest ten minutes in a row of the night (two back-to-back five-minute averages), as Oura samples it, rather than the single lowest five minutes, which noise pulls down.",
+             "Over a night, the ring's heart rate is within about 1 bpm of an ECG (Kinnunen 2020; Dial 2025). It has been validated in sleep, not while you're moving.")
         case .hrv:
-            "HRV is the variation in time between heartbeats, measured by the ring while you sleep and shown here as RMSSD in milliseconds." + closing
+            ("HRV is RMSSD: how much the time between heartbeats changes from one beat to the next, in milliseconds. The ring works it out over five minutes at a time while you sleep; the night's figure is their average, the method Oura uses.",
+             "Nightly HRV agrees closely with an ECG, usually within 5–10% (Cao 2022; Dial 2025), though some studies find the ring reads high HRV low (Miller 2022). A single five-minute reading is much noisier than the night.")
         case .breathing:
-            "Breaths per minute, estimated by the ring from the stretches it scored as sleep. It reports one figure a night, so there is no curve to draw." + closing
+            ("The ring estimates breaths per minute from how your breathing speeds and slows your heartbeat. sleepywear keeps only the stretches the ring scored as sleep and shows their median, which ignores stray readings (Miller 2020). Once there are 14 nights, a rise against your usual is noted: a rise of 3 or more is rare when well and often comes with an infection (Natarajan 2021).",
+             "Single readings are rough, but a whole night's figure is typically within about 0.5–1 breath a minute of a sleep lab (Charlton 2016; Natarajan 2021). Most adults breathe 12–20 times a minute asleep.")
         case .bloodOxygen:
-            "Blood oxygen saturation, read by the ring's red and infrared lights while you sleep, as a percentage. It is only measured when blood oxygen is switched on for the ring." + closing
+            ("The ring compares how your finger absorbs red and infrared light and turns that ratio into a percentage with Oura's calibration curve, as all pulse oximeters do (Nitzan 2014). The night's figure is the median reading, with the share of readings under 90%, the level sleep studies count time below (Baumert 2020).",
+             "No independent study has yet checked the ring's oxygen readings against blood samples. Movement, cold hands and darker skin can make oximeters read high (Louie 2018; Sjoding 2020). This is not a medical measurement.")
         case .skinTemperature:
-            "Skin temperature at the finger, read by the ring through the night. It moves with the room and your bedding, so the change against your own baseline means more than the figure itself." + closing
+            ("Finger skin temperature through the night. Your fingers warm as you fall asleep (Kräuchi 1999), so the ring takes a stable sleeping level rather than an average. sleepywear shows it against the median of your last 30 nights once there are 14; a shorter baseline is too noisy (Maijala 2019).",
+             "The sensor resolves about 0.07 °C but isn't calibrated as body temperature, so compare with your own baseline. Changes under 0.3 °C are ordinary; a cycle's second half adds about 0.3 °C (Maijala 2019) and fevers about 0.6 °C (Smarr 2020).")
+        }
+    }
+
+    var sources: [Source] {
+        switch self {
+        case .restingHeartRate: [.kinnunen2020, .dial2025]
+        case .hrv: [.cao2022, .dial2025, .miller2022]
+        case .breathing: [.natarajan2021, .miller2020, .charlton2016]
+        case .bloodOxygen: [.nitzan2014, .baumert2020, .louie2018, .sjoding2020]
+        case .skinTemperature: [.maijala2019, .smarr2020, .krauchi1999]
         }
     }
 }
@@ -449,10 +515,15 @@ struct VitalDetailView: View {
                                  slots: NightSlot.slots(nights.filter { $0.startUnix <= night.startUnix }, count: 14, value: vital.nightly),
                                  decimals: vital.decimals)
                 VStack(alignment: .leading, spacing: 10) {
-                    Eyebrow("ABOUT THIS MEASUREMENT").accessibilityAddTraits(.isHeader)
-                    Text(vital.about)
+                    Eyebrow("HOW IT'S WORKED OUT").accessibilityAddTraits(.isHeader)
+                    Text(vital.about.method)
                         .font(.subheadline).foregroundStyle(Theme.text2)
                         .fixedSize(horizontal: false, vertical: true)
+                    Eyebrow("HOW ACCURATE IT IS").accessibilityAddTraits(.isHeader).padding(.top, 6)
+                    Text(vital.about.accuracy)
+                        .font(.subheadline).foregroundStyle(Theme.text2)
+                        .fixedSize(horizontal: false, vertical: true)
+                    SourceList(sources: vital.sources).padding(.top, 6)
                 }
                 .dataCard()
             }
