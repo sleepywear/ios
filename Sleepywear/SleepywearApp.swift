@@ -23,7 +23,7 @@ struct RootView: View {
             if let key = store.unconfirmedKey {
                 KeyBackupView(keyHex: key)
             } else if store.isPaired {
-                HomeView()
+                MainTabs()
             } else {
                 WelcomeView()
             }

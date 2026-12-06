@@ -67,6 +67,11 @@ final class RingStore {
     private(set) var serial: String?
     private(set) var activity = Activity.idle
     private(set) var snapshot: RingSnapshot?
+    /// Sleep, heart and activity, recomputed from the database after every sync.
+    private(set) var data: RingData?
+    private(set) var isLoadingData = false
+    /// Why the data screens are empty when the database couldn't be read.
+    private(set) var dataProblem: String?
     /// A key minted moments ago that the user has not yet confirmed backing up.
     private(set) var unconfirmedKey: String?
 
@@ -86,6 +91,9 @@ final class RingStore {
 
     init() {
         keyHex = RingKeychain.load()
+        #if DEBUG
+        if DemoData.enabled { keyHex = keyHex ?? String(repeating: "0", count: 32) }
+        #endif
         serial = UserDefaults.standard.string(forKey: Self.serialDefaultsKey)
         Task { await refreshSnapshot() }
     }
@@ -149,6 +157,8 @@ final class RingStore {
         unconfirmedKey = nil
         serial = nil
         snapshot = nil
+        data = nil
+        dataProblem = nil
         UserDefaults.standard.removeObject(forKey: Self.serialDefaultsKey)
         for suffix in ["", "-wal", "-shm"] {
             try? FileManager.default.removeItem(atPath: Self.dbPath + suffix)
@@ -206,9 +216,27 @@ final class RingStore {
     }
 
     private func refreshSnapshot() async {
+        #if DEBUG
+        if DemoData.enabled {
+            data = try? DemoData.make()
+            return
+        }
+        #endif
         let dbPath = Self.dbPath
+        isLoadingData = true
+        defer { isLoadingData = false }
         snapshot = await Task.detached { RingSnapshot.read(dbPath: dbPath) }.value
         if serial == nil, let known = snapshot?.serial { remember(serial: known) }
+        // Nothing synced yet is the normal first-run state, not a problem to report.
+        guard snapshot != nil else { return }
+        let loaded = await Task.detached { Result { try RingData.load(dbPath: dbPath) } }.value
+        switch loaded {
+        case .success(let data):
+            self.data = data
+            dataProblem = nil
+        case .failure(let error):
+            dataProblem = "Couldn't read your ring data: \(error.localizedDescription)"
+        }
     }
 
     private static func describe(_ error: Error) -> String {
