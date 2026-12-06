@@ -17,7 +17,7 @@ jobs:
   core:
     runs-on: macos-26
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Rust tests
         working-directory: core
         run: cargo test --locked
@@ -25,7 +25,7 @@ jobs:
   build:
     runs-on: macos-26
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Tools
         run: brew install xcodegen
       - name: Rust ring core
