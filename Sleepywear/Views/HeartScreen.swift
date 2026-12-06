@@ -1,3 +1,4 @@
+import SleepywearCore
 import SwiftUI
 
 struct HeartScreen: View {
@@ -14,6 +15,8 @@ struct HeartScreen: View {
                 if let latest { latestCard(latest.bpm, at: latest.date, lastHour: hours.last) }
                 if !hours.isEmpty { HeartDayCard(hours: hours, pairedAt: store.pairedAt) }
                 if let day = store.data?.day, !day.isEmpty { dayVitals(day) }
+                PulseWaveCard(waves: store.data?.day.pulseWaves ?? [],
+                              measuring: store.measurements?.first { $0.measurement == .cardioPpg }.map { $0.state == .on })
                 if nights.isEmpty {
                     trendsPending
                 } else {
@@ -60,17 +63,18 @@ struct HeartScreen: View {
         let lanes = [
             VitalLane(id: "hr", title: "HR", name: "Heart rate", unit: "bpm", color: Theme.red, points: day.heartRate),
             VitalLane(id: "hrv", title: "HRV", name: "Heart rate variability", unit: "ms", color: Theme.cool, hatchesGaps: false, points: day.hrv),
+            VitalLane(id: "spo2", title: "SpO2", name: "Blood oxygen", unit: "%", color: Theme.violet, hatchesGaps: false, points: day.spo2),
         ]
         .filter { $0.points.count > 1 }
-        let times = (day.heartRate + day.hrv + day.movement).map(\.date)
+        let times = (day.heartRate + day.hrv + day.spo2 + day.movement).map(\.date)
         let end = times.max() ?? .now
         let start = max(times.min() ?? end, end.addingTimeInterval(-24 * 3600))
         let units = lanes.map(\.unit).joined(separator: " · ")
-        let hrvNote = " HRV comes from the ring's five-minute averages, which it records while you're still, mostly asleep."
+        let hrvNote = " HRV and blood oxygen come in only while you're still, mostly asleep\(day.spo2.isEmpty ? "; blood oxygen also needs switching on under Ring › Measurements" : "")."
         return VitalsTimelineCard(
             title: "VITALS · LAST 24 HOURS", lanes: lanes, movement: day.movement,
             domain: start...max(end, start.addingTimeInterval(3600)),
-            note: "\(units.isEmpty ? "" : "\(units). ")Hatched: no data from the ring.\(hrvNote) Skin temperature and blood oxygen are measured while you sleep, so they're on the Sleep tab.")
+            note: "\(units.isEmpty ? "" : "\(units). ")Hatched: no data from the ring.\(hrvNote) Skin temperature is measured while you sleep, so it's on the Sleep tab.")
     }
 
     private var trendsPending: some View {

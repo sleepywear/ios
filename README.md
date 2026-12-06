@@ -14,9 +14,9 @@ Mono eyebrows, grouped cards, Liquid Glass chrome).
 - Sync the ring's history into a local SQLite database
 - Factory-reset the ring, or forget it on this iPhone
 - Sleep: night summary, stages when the ring reports them, vitals through the night, movement, a detail screen for each vital, week and month; pinch to zoom the time charts
-- Heart: latest reading, hourly range over 24 hours, the last day's heart rate, HRV and movement, nightly resting HR and HRV trends
+- Heart: latest reading, hourly range over 24 hours, the last day's heart rate, HRV, blood oxygen and movement, the raw pulse waveform, nightly resting HR and HRV trends
 - Activity: estimated steps, energy, intensity through the day
-- Ring: battery history, and a switch for each measurement the ring can run
+- Ring: battery history, a switch for each measurement the ring can run, and a raw data browser (every event type, decoded fields, SQLite and research CSV export)
 
 Not yet: background sync, Apple Health export, tests, App Store icon polish.
 

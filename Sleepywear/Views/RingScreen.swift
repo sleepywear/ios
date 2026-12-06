@@ -116,6 +116,19 @@ struct RingScreen: View {
                 ValueRow("Activity days", value: (summary?.activityDays.count ?? 0).formatted())
                 ValueRow("Size on this iPhone", value: ByteCountFormatter.string(fromByteCount: store.databaseBytes, countStyle: .file))
                 ValueRow(title: "iCloud backup") { CloudStatusLabel() }
+                NavigationLink {
+                    RawDataView()
+                } label: {
+                    HStack {
+                        Text("Raw data").font(.body).foregroundStyle(Theme.text1)
+                        Spacer(minLength: 8)
+                        Eyebrow("EVERY EVENT · EXPORT")
+                        Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.text3)
+                    }
+                    .frame(minHeight: 48)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             }
             .padding(.top, 6)
         }

@@ -193,18 +193,20 @@ struct HourlyHeart: Decodable, Sendable {
     var hours: [Hour]
 }
 
-/// The last day's vitals outside of sleep, read straight from the ring's events: heart rate
-/// (the same quality-gated estimates the hourly bars use), the ring's own HRV averages, and
-/// movement. Skin temperature and blood oxygen are left out: the ring only measures those
-/// as calibrated signals while you sleep.
+/// The last day's vitals, awake or asleep, read straight from the ring's events: heart rate
+/// (the same quality-gated estimates the hourly bars use), the ring's own HRV averages, blood
+/// oxygen, and movement. Skin temperature is left out: the ring's daytime temperature stream
+/// mixes in its own and the room's, and only the sleep stream is calibrated as skin.
 struct DayVitals: Sendable {
     var heartRate: [VitalPoint] = []
     var hrv: [VitalPoint] = []
+    var spo2: [VitalPoint] = []
     var movement: [VitalPoint] = []
+    var pulseWaves: [PulseWave] = []
 
-    var isEmpty: Bool { heartRate.isEmpty && hrv.isEmpty && movement.isEmpty }
+    var isEmpty: Bool { heartRate.isEmpty && hrv.isEmpty && spo2.isEmpty && movement.isEmpty }
 
-    private struct Events: Decodable {
+    fileprivate struct Events: Decodable {
         struct Event: Decodable {
             var name: String
             var unixS: Double?
@@ -215,6 +217,9 @@ struct DayVitals: Sendable {
             var rmssdMs: [Double]?
             var intervalMin: Double?
             var motionSeconds: Double?
+            var r: [Double]?
+            var ppgSamples: [Double]?
+            var absoluteMarkers: Int?
         }
         var events: [Event]
     }
@@ -228,7 +233,8 @@ struct DayVitals: Sendable {
         let beats = events("green_ibi_quality_event", limit: 8000)
         let averages = events("hrv_event", limit: 2000)
         let motion = events("motion_event", limit: 3000)
-        let newest = (beats + averages + motion).compactMap(\.unixS).max() ?? Date.now.timeIntervalSince1970
+        let oxygen = events("spo2_r_pi_event", limit: 3000)
+        let newest = (beats + averages + motion + oxygen).compactMap(\.unixS).max() ?? Date.now.timeIntervalSince1970
         let cutoff = newest - hours * 3600
 
         var heart: [(Double, Double)] = [], hrv: [(Double, Double)] = []
@@ -250,9 +256,17 @@ struct DayVitals: Sendable {
             guard let at = event.unixS, at >= cutoff, let seconds = event.decoded?.motionSeconds else { return nil }
             return VitalPoint(date: Date(timeIntervalSince1970: at), value: seconds)
         }
+        // The ring reports a red/infrared ratio; the core's calibration turns it into a percentage.
+        let saturation = oxygen.flatMap { event -> [(Double, Double)] in
+            guard let at = event.unixS, at >= cutoff else { return [] }
+            return (event.decoded?.r ?? []).filter { $0 > 0 }.map { r in (at, min(max(105.2 - 5.1 * r - 13.4 * r * r, 85), 100)) }
+        }
         return DayVitals(heartRate: buckets(heart, seconds: 300), hrv: buckets(hrv, seconds: 300),
-                         movement: moved.sorted { $0.date < $1.date })
+                         spo2: buckets(saturation, seconds: 300), movement: moved.sorted { $0.date < $1.date },
+                         pulseWaves: PulseWave.bursts(events("cva_raw_ppg_data", limit: 600)))
     }
+
+    fileprivate typealias Event = Events.Event
 
     /// The median of each bucket, so a burst of beat estimates draws as one point, not a smear.
     static func buckets(_ samples: [(Double, Double)], seconds: Double) -> [VitalPoint] {
@@ -262,6 +276,43 @@ struct DayVitals: Sendable {
                            value: VitalPoint.percentile(values.map(\.1), 0.5))
             }
             .sorted { $0.date < $1.date }
+    }
+}
+
+/// One burst of the ring's raw pulse waveform: about ten seconds of light readings from its
+/// optical sensor, recorded when the pulse waveform measurement is on (mostly overnight).
+struct PulseWave: Sendable, Identifiable {
+    let start: Date
+    let samples: [Double]
+    var id: Date { start }
+
+    /// Rough sample rate: Oura's own model takes 1,500 samples as one ten-second segment.
+    static let samplesPerSecond = 150.0
+    var seconds: Double { Double(samples.count) / Self.samplesPerSecond }
+
+    /// Groups events less than two seconds apart into bursts, newest last, keeping the last eight.
+    fileprivate static func bursts(_ events: [DayVitals.Event]) -> [PulseWave] {
+        let ordered = events.compactMap { event in
+            event.unixS.flatMap { at in event.decoded.map { (at, $0) } }
+        }
+        .sorted { $0.0 < $1.0 }
+        var bursts: [(start: Double, last: Double, samples: [Double])] = []
+        for (at, decoded) in ordered {
+            var samples = decoded.ppgSamples ?? []
+            guard !samples.isEmpty else { continue }
+            if let current = bursts.last, at - current.last < 2 {
+                // A record without an absolute marker continues from the previous one's last value.
+                if (decoded.absoluteMarkers ?? 0) == 0, let carry = current.samples.last {
+                    samples = samples.map { $0 + carry }
+                }
+                bursts[bursts.count - 1].samples += samples
+                bursts[bursts.count - 1].last = at
+            } else {
+                bursts.append((at, at, samples))
+            }
+        }
+        return bursts.suffix(8).filter { $0.samples.count >= 300 }
+            .map { PulseWave(start: Date(timeIntervalSince1970: $0.start), samples: $0.samples) }
     }
 }
 

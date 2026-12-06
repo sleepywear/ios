@@ -108,9 +108,21 @@ enum DemoData {
         data.day = DayVitals(
             heartRate: times.map { VitalPoint(date: Date(timeIntervalSince1970: $0), value: (asleep($0) ? 52 : 74) + noise(asleep($0) ? 3 : 10)) },
             hrv: times.filter(asleep).map { VitalPoint(date: Date(timeIntervalSince1970: $0), value: 58 + noise(12)) },
+            spo2: times.filter(asleep).map { VitalPoint(date: Date(timeIntervalSince1970: $0), value: min(100, 96 + noise(1.5))) },
             movement: times.compactMap { unix in
                 Double.random(in: 0...1, using: &generator) < (asleep(unix) ? 0.08 : 0.4)
                     ? VitalPoint(date: Date(timeIntervalSince1970: unix), value: Double.random(in: 2...30, using: &generator)) : nil
+            },
+            // Four ten-second bursts overnight: a beat at ~54 bpm with its reflected wave, over slow drift.
+            pulseWaves: (0..<4).map { burst in
+                let start = today.addingTimeInterval(3600 * (1.5 + Double(burst) * 1.4))
+                let rate = 54 + noise(4)
+                return PulseWave(start: start, samples: (0..<1500).map { index in
+                    let t = Double(index) / PulseWave.samplesPerSecond
+                    let phase = (t * rate / 60).truncatingRemainder(dividingBy: 1)
+                    let beat = exp(-pow((phase - 0.15) / 0.06, 2)) + 0.35 * exp(-pow((phase - 0.45) / 0.08, 2))
+                    return 52_000 + 900 * sin(t * 0.7) - 1400 * beat + noise(25)
+                })
             })
         return data
     }
