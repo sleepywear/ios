@@ -17,6 +17,21 @@ struct TimeScale {
         return domain.lowerBound.addingTimeInterval(span * Double(fraction))
     }
 
+    /// Clock-aligned ticks spaced so about `target` fit, from every 15 minutes up to every 6 hours.
+    func ticks(target: Int = 4) -> (dates: [Date], minutes: Int) {
+        let span = domain.upperBound.timeIntervalSince(domain.lowerBound) / 60
+        let minutes = [15, 30, 60, 120, 180, 360].first { span / Double($0) <= Double(target) + 0.5 } ?? 360
+        let calendar = Calendar.current
+        guard var tick = calendar.dateInterval(of: .hour, for: domain.lowerBound)?.start else { return ([], minutes) }
+        var dates: [Date] = []
+        while tick < domain.upperBound {
+            let minute = calendar.component(.hour, from: tick) * 60 + calendar.component(.minute, from: tick)
+            if tick > domain.lowerBound, minute % minutes == 0 { dates.append(tick) }
+            tick = tick.addingTimeInterval(15 * 60)
+        }
+        return (dates, minutes)
+    }
+
     /// Whole hours inside the domain that fall on a multiple of `every` (midnight, 2 AM, 4 AM…).
     func ticks(everyHours every: Int) -> [Date] {
         let calendar = Calendar.current
@@ -54,6 +69,11 @@ enum ChartText {
 
     static func hour(_ date: Date) -> String {
         date.formatted(.dateTime.hour())
+    }
+
+    /// An axis tick: the hour alone on hour ticks, the clock time when zoomed in past them.
+    static func tick(_ date: Date, minutes: Int) -> String {
+        minutes < 60 ? Format.clock(date) : hour(date)
     }
 }
 
@@ -128,6 +148,93 @@ extension GraphicsContext {
         let rect = CGRect(x: point.x - radius, y: point.y - radius, width: radius * 2, height: radius * 2)
         fill(Path(ellipseIn: rect), with: .color(Theme.card))
         stroke(Path(ellipseIn: rect), with: .color(color), lineWidth: width)
+    }
+}
+
+/// How far a time chart is zoomed in, and where: `scale` 1 shows the whole domain.
+struct ChartZoom: Equatable {
+    var scale: CGFloat = 1
+    /// The fraction of the domain at the middle of the view.
+    var center: CGFloat = 0.5
+
+    static let maxScale: CGFloat = 12
+
+    var isZoomed: Bool { scale > 1.01 }
+
+    func visible(_ domain: ClosedRange<Date>) -> ClosedRange<Date> {
+        let span = domain.upperBound.timeIntervalSince(domain.lowerBound)
+        let start = Double(clampedCenter - 0.5 / scale) * span
+        return domain.lowerBound.addingTimeInterval(start)...domain.lowerBound.addingTimeInterval(start + span / Double(scale))
+    }
+
+    var clampedCenter: CGFloat { min(max(center, 0.5 / scale), 1 - 0.5 / scale) }
+}
+
+/// Pinch to zoom a time chart around the fingers, drag sideways to pan once zoomed.
+struct ChartZooming: ViewModifier {
+    @Binding var zoom: ChartZoom
+    /// Where the plot starts and how wide it is, in the chart's own coordinates.
+    let plotX: CGFloat
+    let plotWidth: CGFloat
+    /// Panning pauses while a crosshair is up, so dragging reads values instead.
+    var panEnabled = true
+    @State private var start: ChartZoom?
+
+    func body(content: Content) -> some View {
+        content
+            .simultaneousGesture(
+                MagnifyGesture()
+                    .onChanged { value in
+                        let base = start ?? zoom
+                        if start == nil { start = zoom }
+                        let scale = min(max(base.scale * value.magnification, 1), ChartZoom.maxScale)
+                        // Keep the moment under the fingers where it is.
+                        let offset = (value.startLocation.x - plotX) / max(plotWidth, 1) - 0.5
+                        let anchor = base.clampedCenter + offset / base.scale
+                        zoom = ChartZoom(scale: scale, center: anchor - offset / scale)
+                        zoom.center = zoom.clampedCenter
+                    }
+                    .onEnded { _ in
+                        start = nil
+                        if !zoom.isZoomed { zoom = ChartZoom() }
+                    }
+            )
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 12)
+                    .onChanged { value in
+                        guard panEnabled, zoom.isZoomed, abs(value.translation.width) > abs(value.translation.height) else { return }
+                        let base = start ?? zoom
+                        if start == nil { start = zoom }
+                        zoom.center = base.clampedCenter - value.translation.width / max(plotWidth, 1) / base.scale
+                        zoom.center = zoom.clampedCenter
+                    }
+                    .onEnded { _ in start = nil }
+            )
+    }
+}
+
+/// "Reset" beside a zoomed chart's title.
+struct ZoomResetButton: View {
+    @Binding var zoom: ChartZoom
+    var body: some View {
+        if zoom.isZoomed {
+            Button {
+                Haptics.tap()
+                withAnimation(.smooth) { zoom = ChartZoom() }
+            } label: {
+                Text("RESET").font(.mono(11, relativeTo: .caption2)).tracking(0.9).foregroundStyle(Theme.text1)
+                    .padding(.horizontal, 10).frame(minHeight: 28)
+                    .chromeSurface(Capsule(), interactive: false)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Reset zoom")
+        }
+    }
+}
+
+extension View {
+    func chartZooming(_ zoom: Binding<ChartZoom>, plotX: CGFloat, plotWidth: CGFloat, panEnabled: Bool = true) -> some View {
+        modifier(ChartZooming(zoom: zoom, plotX: plotX, plotWidth: plotWidth, panEnabled: panEnabled))
     }
 }
 

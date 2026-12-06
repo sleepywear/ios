@@ -17,6 +17,7 @@ struct DataScreen<Content: View>: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
+                    if store.isDemo { SampleDataBanner() }
                     if !showsSettings { SyncStatusBar() }
                     if let problem = store.dataProblem {
                         Text(problem).font(.footnote).foregroundStyle(Theme.amber)
@@ -124,6 +125,31 @@ struct SyncStatusBar: View {
             }
             return parts.joined(separator: " · ").uppercased()
         }
+    }
+}
+
+/// Says the figures on screen are made up, with the way out.
+struct SampleDataBanner: View {
+    @Environment(RingStore.self) private var store
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Swatch(color: Theme.amber)
+            VStack(alignment: .leading, spacing: 2) {
+                Eyebrow("SAMPLE DATA", color: Theme.text1)
+                Text("Made-up nights and days, to show what a ring fills in.").font(.footnote).foregroundStyle(Theme.text2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 8)
+            Button("Exit") { store.exitDemo() }
+                .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text1)
+                .padding(.horizontal, 14).frame(minHeight: 36)
+                .chromeSurface(Capsule(), interactive: false)
+                .accessibilityLabel("Exit sample data")
+        }
+        .padding(.horizontal, 14).padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardSurface(radius: 18)
     }
 }
 

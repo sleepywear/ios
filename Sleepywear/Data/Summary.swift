@@ -193,10 +193,83 @@ struct HourlyHeart: Decodable, Sendable {
     var hours: [Hour]
 }
 
+/// The last day's vitals outside of sleep, read straight from the ring's events: heart rate
+/// (the same quality-gated estimates the hourly bars use), the ring's own HRV averages, and
+/// movement. Skin temperature and blood oxygen are left out: the ring only measures those
+/// as calibrated signals while you sleep.
+struct DayVitals: Sendable {
+    var heartRate: [VitalPoint] = []
+    var hrv: [VitalPoint] = []
+    var movement: [VitalPoint] = []
+
+    var isEmpty: Bool { heartRate.isEmpty && hrv.isEmpty && movement.isEmpty }
+
+    private struct Events: Decodable {
+        struct Event: Decodable {
+            var name: String
+            var unixS: Double?
+            var decoded: Decoded?
+        }
+        struct Decoded: Decodable {
+            var hrBpm: [Double]?
+            var rmssdMs: [Double]?
+            var intervalMin: Double?
+            var motionSeconds: Double?
+        }
+        var events: [Event]
+    }
+
+    nonisolated static func load(dbPath: String, hours: Double = 24) -> DayVitals {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        func events(_ name: String, limit: UInt32) -> [Events.Event] {
+            (try? decoder.decode(Events.self, from: Data(eventsJson(dbPath: dbPath, nameFilter: name, limit: limit).utf8)))?.events ?? []
+        }
+        let beats = events("green_ibi_quality_event", limit: 8000)
+        let averages = events("hrv_event", limit: 2000)
+        let motion = events("motion_event", limit: 3000)
+        let newest = (beats + averages + motion).compactMap(\.unixS).max() ?? Date.now.timeIntervalSince1970
+        let cutoff = newest - hours * 3600
+
+        var heart: [(Double, Double)] = [], hrv: [(Double, Double)] = []
+        for event in beats {
+            guard let at = event.unixS, at >= cutoff else { continue }
+            for bpm in event.decoded?.hrBpm ?? [] where (30...240).contains(bpm) { heart.append((at, bpm)) }
+        }
+        for event in averages {
+            guard let at = event.unixS, at >= cutoff, let decoded = event.decoded else { continue }
+            // Each value is an `interval_min` average; the event's time marks the last one.
+            let step = (decoded.intervalMin ?? 5) * 60
+            func place(_ values: [Double]) -> [(Double, Double)] {
+                values.enumerated().map { (at - Double(values.count - 1 - $0.offset) * step, $0.element) }.filter { $0.1 > 0 }
+            }
+            heart += place(decoded.hrBpm ?? []).filter { (30...240).contains($0.1) }
+            hrv += place(decoded.rmssdMs ?? [])
+        }
+        let moved = motion.compactMap { event -> VitalPoint? in
+            guard let at = event.unixS, at >= cutoff, let seconds = event.decoded?.motionSeconds else { return nil }
+            return VitalPoint(date: Date(timeIntervalSince1970: at), value: seconds)
+        }
+        return DayVitals(heartRate: buckets(heart, seconds: 300), hrv: buckets(hrv, seconds: 300),
+                         movement: moved.sorted { $0.date < $1.date })
+    }
+
+    /// The median of each bucket, so a burst of beat estimates draws as one point, not a smear.
+    static func buckets(_ samples: [(Double, Double)], seconds: Double) -> [VitalPoint] {
+        Dictionary(grouping: samples) { ($0.0 / seconds).rounded(.down) }
+            .map { bucket, values in
+                VitalPoint(date: Date(timeIntervalSince1970: bucket * seconds + seconds / 2),
+                           value: VitalPoint.percentile(values.map(\.1), 0.5))
+            }
+            .sorted { $0.date < $1.date }
+    }
+}
+
 /// Everything the data screens draw, read from the database in one pass off the main actor.
 struct RingData: Sendable {
     var summary: Summary
     var hourly: HourlyHeart?
+    var day = DayVitals()
 
     enum LoadError: LocalizedError {
         case core(String)
@@ -207,8 +280,10 @@ struct RingData: Sendable {
 
     nonisolated static func load(dbPath: String) throws -> RingData {
         let offset = Int64((Double(TimeZone.current.secondsFromGMT()) / 3600).rounded())
-        return try decode(summary: summaryJson(dbPath: dbPath, tzOffset: offset),
-                          hourly: hourlyHrJson(dbPath: dbPath, tzOffset: offset, days: 7))
+        var data = try decode(summary: summaryJson(dbPath: dbPath, tzOffset: offset),
+                              hourly: hourlyHrJson(dbPath: dbPath, tzOffset: offset, days: 7))
+        data.day = DayVitals.load(dbPath: dbPath)
+        return data
     }
 
     nonisolated static func decode(summary: String, hourly: String) throws -> RingData {

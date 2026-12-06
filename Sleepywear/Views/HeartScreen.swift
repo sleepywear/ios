@@ -13,6 +13,7 @@ struct HeartScreen: View {
             } else {
                 if let latest { latestCard(latest.bpm, at: latest.date, lastHour: hours.last) }
                 if !hours.isEmpty { HeartDayCard(hours: hours, pairedAt: store.pairedAt) }
+                if let day = store.data?.day, !day.isEmpty { dayVitals(day) }
                 if nights.isEmpty {
                     trendsPending
                 } else {
@@ -52,6 +53,24 @@ struct HeartScreen: View {
             }
         }
         .dataCard()
+    }
+
+    /// Heart rate, HRV and movement across the last day, awake or asleep.
+    private func dayVitals(_ day: DayVitals) -> some View {
+        let lanes = [
+            VitalLane(id: "hr", title: "HR", name: "Heart rate", unit: "bpm", color: Theme.red, points: day.heartRate),
+            VitalLane(id: "hrv", title: "HRV", name: "Heart rate variability", unit: "ms", color: Theme.cool, hatchesGaps: false, points: day.hrv),
+        ]
+        .filter { $0.points.count > 1 }
+        let times = (day.heartRate + day.hrv + day.movement).map(\.date)
+        let end = times.max() ?? .now
+        let start = max(times.min() ?? end, end.addingTimeInterval(-24 * 3600))
+        let units = lanes.map(\.unit).joined(separator: " · ")
+        let hrvNote = " HRV comes from the ring's five-minute averages, which it records while you're still, mostly asleep."
+        return VitalsTimelineCard(
+            title: "VITALS · LAST 24 HOURS", lanes: lanes, movement: day.movement,
+            domain: start...max(end, start.addingTimeInterval(3600)),
+            note: "\(units.isEmpty ? "" : "\(units). ")Hatched: no data from the ring.\(hrvNote) Skin temperature and blood oxygen are measured while you sleep, so they're on the Sleep tab.")
     }
 
     private var trendsPending: some View {

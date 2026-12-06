@@ -13,14 +13,23 @@ Mono eyebrows, grouped cards, Liquid Glass chrome).
 - Use an existing pairing key
 - Sync the ring's history into a local SQLite database
 - Factory-reset the ring, or forget it on this iPhone
-- Sleep: night summary, stages when the ring reports them, vitals through the night, movement, HRV detail, week and month
-- Heart: latest reading, hourly range over 24 hours, nightly resting HR and HRV trends
+- Sleep: night summary, stages when the ring reports them, vitals through the night, movement, a detail screen for each vital, week and month; pinch to zoom the time charts
+- Heart: latest reading, hourly range over 24 hours, the last day's heart rate, HRV and movement, nightly resting HR and HRV trends
 - Activity: estimated steps, energy, intensity through the day
 - Ring: battery history, and a switch for each measurement the ring can run
 
 Not yet: background sync, Apple Health export, tests, App Store icon polish.
 
-Run with `-demo` (debug builds) to see every screen filled with synthetic data.
+## Sample data and App Review
+
+Welcome › **Explore with sample data** fills every screen with made-up nights and days, no
+ring needed; a banner on each tab (and Settings) exits it. It ships in release builds so App
+Review can see the app without an Oura ring. Suggested review note:
+
+> sleepywear needs an Oura ring to read real data. To see every screen without one, tap
+> "Explore with sample data" on the first screen. Tap "Exit" on the banner to leave it.
+
+`-demo` on the command line starts in sample data, for screenshots.
 
 ## Build
 

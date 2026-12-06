@@ -71,6 +71,10 @@ struct WelcomeView: View {
                     .buttonStyle(PrimaryButtonStyle())
                     Button("I already have a pairing key") { enteringKey = true }
                         .buttonStyle(GlassButtonStyle())
+                    Button("Explore with sample data") { store.startDemo() }
+                        .font(.subheadline.weight(.medium)).foregroundStyle(Theme.text2)
+                        .frame(minHeight: 44)
+                        .accessibilityHint("Shows every screen filled with made-up data, without a ring")
                 }
             }
             .disabled(store.isBusy && !store.isSearching)

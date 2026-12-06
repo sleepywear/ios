@@ -1,9 +1,20 @@
-#if DEBUG
 import Foundation
 
-/// Synthetic nights for previews and screenshots: launch with `-demo`. Never compiled into release.
+/// Synthetic nights for the sample-data mode (Welcome › Explore with sample data), which
+/// App Review uses without a ring. `-demo` on the command line turns it on, for screenshots.
 enum DemoData {
-    static let enabled = ProcessInfo.processInfo.arguments.contains("-demo")
+    static let launchedForDemo = ProcessInfo.processInfo.arguments.contains("-demo")
+
+    /// What the Ring tab and Settings show about the sample ring.
+    static func snapshot(now: Date = .now) -> RingSnapshot {
+        var snapshot = RingSnapshot()
+        snapshot.serial = "SAMPLE"
+        snapshot.hardware = "Gen 3"
+        snapshot.firmware = "2.9.34"
+        snapshot.lastSync = now.addingTimeInterval(-12 * 60)
+        snapshot.totalEvents = 48213
+        return snapshot
+    }
 
     static func make(now: Date = .now) throws -> RingData {
         var generator = SystemRandomNumberGenerator()
@@ -86,8 +97,21 @@ enum DemoData {
             ],
             "activity_daily": daily, "activity_profile": profile,
         ]
-        return try RingData.decode(summary: String(decoding: JSONSerialization.data(withJSONObject: summary), as: UTF8.self),
-                                   hourly: String(decoding: JSONSerialization.data(withJSONObject: ["hours": hours]), as: UTF8.self))
+        var data = try RingData.decode(summary: String(decoding: JSONSerialization.data(withJSONObject: summary), as: UTF8.self),
+                                       hourly: String(decoding: JSONSerialization.data(withJSONObject: ["hours": hours]), as: UTF8.self))
+        // The last day outside of sleep: heart rate that rises with the day and dips at night,
+        // the ring's HRV averages while still, movement in bursts, and an hour off for charging.
+        let dayStart = nowUnix - 24 * 3600
+        func asleep(_ unix: Double) -> Bool { (0..<7).contains(calendar.component(.hour, from: Date(timeIntervalSince1970: unix))) }
+        let charging = (nowUnix - 10 * 3600)...(nowUnix - 9 * 3600)
+        let times = stride(from: dayStart, to: nowUnix, by: 300).filter { !charging.contains($0) }
+        data.day = DayVitals(
+            heartRate: times.map { VitalPoint(date: Date(timeIntervalSince1970: $0), value: (asleep($0) ? 52 : 74) + noise(asleep($0) ? 3 : 10)) },
+            hrv: times.filter(asleep).map { VitalPoint(date: Date(timeIntervalSince1970: $0), value: 58 + noise(12)) },
+            movement: times.compactMap { unix in
+                Double.random(in: 0...1, using: &generator) < (asleep(unix) ? 0.08 : 0.4)
+                    ? VitalPoint(date: Date(timeIntervalSince1970: unix), value: Double.random(in: 2...30, using: &generator)) : nil
+            })
+        return data
     }
 }
-#endif

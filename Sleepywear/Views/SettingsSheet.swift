@@ -17,7 +17,7 @@ struct SettingsSheet: View {
                     section("RING") {
                         RowStack {
                             ValueRow("Name", value: "Oura ring")
-                            ValueRow("Serial", value: store.serial ?? "After first sync")
+                            ValueRow("Serial", value: (store.isDemo ? store.snapshot?.serial : store.serial) ?? "After first sync")
                             if let hardware = store.snapshot?.hardware { ValueRow("Model", value: hardware) }
                             if let firmware = store.snapshot?.firmware { ValueRow("Firmware", value: firmware) }
                             if let paired = store.pairedAt { ValueRow("Paired", value: paired.formatted(date: .abbreviated, time: .omitted)) }
@@ -76,16 +76,36 @@ struct SettingsSheet: View {
                         .padding(.horizontal, 16)
                         .cardSurface()
                     }
-                    section("DANGER ZONE") {
-                        RowStack {
-                            dangerRow("Forget this ring", systemImage: "trash",
-                                      detail: "Removes the key from iCloud Keychain and the ring's data from this iPhone.") { confirmingForget = true }
-                            dangerRow("Factory-reset ring", systemImage: "exclamationmark.triangle",
-                                      detail: "Erases the ring so it can be paired again. Anything not yet synced is lost.") { confirmingReset = true }
+                    if store.isDemo {
+                        section("SAMPLE DATA") {
+                            Button {
+                                store.exitDemo()
+                                dismiss()
+                            } label: {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text("Exit sample data").font(.body.weight(.semibold)).foregroundStyle(Theme.text1)
+                                    Text("Back to pairing a ring. Nothing here was real, and nothing is kept.")
+                                        .font(.footnote).foregroundStyle(Theme.text2)
+                                }
+                                .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
+                                .padding(.horizontal, 16)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .cardSurface()
                         }
-                        .padding(.horizontal, 16)
-                        .cardSurface()
-                        .disabled(store.isBusy)
+                    } else {
+                        section("DANGER ZONE") {
+                            RowStack {
+                                dangerRow("Forget this ring", systemImage: "trash",
+                                          detail: "Removes the key from iCloud Keychain and the ring's data from this iPhone.") { confirmingForget = true }
+                                dangerRow("Factory-reset ring", systemImage: "exclamationmark.triangle",
+                                          detail: "Erases the ring so it can be paired again. Anything not yet synced is lost.") { confirmingReset = true }
+                            }
+                            .padding(.horizontal, 16)
+                            .cardSurface()
+                            .disabled(store.isBusy)
+                        }
                     }
                     section("ABOUT") {
                         RowStack {

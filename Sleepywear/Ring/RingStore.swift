@@ -94,7 +94,7 @@ final class RingStore {
     private(set) var cloud = CloudState.unknown
     /// Each measurement's mode as the ring last reported it; nil until it has been asked.
     private(set) var measurements: [MeasurementStatus]? = RingStore.savedMeasurements() {
-        didSet { Self.save(measurements) }
+        didSet { if !isDemo { Self.save(measurements) } }
     }
     /// A key minted moments ago that the user has not yet confirmed backing up.
     private(set) var unconfirmedKey: String?
@@ -119,7 +119,14 @@ final class RingStore {
         if case .working = activity { true } else { false }
     }
 
-    var isPaired: Bool { keyHex != nil }
+    var isPaired: Bool { keyHex != nil || isDemo }
+
+    /// Sample data instead of a ring, so the app can be tried (and reviewed) without one.
+    /// Nothing about a real pairing is touched while it is on.
+    private(set) var isDemo = UserDefaults.standard.bool(forKey: RingStore.demoDefaultsKey) {
+        didSet { UserDefaults.standard.set(isDemo, forKey: Self.demoDefaultsKey) }
+    }
+    private static let demoDefaultsKey = "demo.on"
 
     private static let serialDefaultsKey = "ring.serial"
     private static let pairedAtDefaultsKey = "ring.pairedAt"
@@ -143,9 +150,7 @@ final class RingStore {
     init() {
         let saved = RingKeychain.load()
         keyHex = saved?.keyHex
-        #if DEBUG
-        if DemoData.enabled { keyHex = keyHex ?? String(repeating: "0", count: 32) }
-        #endif
+        if DemoData.launchedForDemo { isDemo = true }
         serial = saved?.serial ?? UserDefaults.standard.string(forKey: Self.serialDefaultsKey)
         Task {
             await restoreFromCloudIfNeeded()
@@ -183,7 +188,21 @@ final class RingStore {
         unconfirmedKey = nil
     }
 
+    func startDemo() {
+        isDemo = true
+        Task { await refreshSnapshot() }
+    }
+
+    func exitDemo() {
+        isDemo = false
+        data = nil
+        snapshot = nil
+        measurements = Self.savedMeasurements()
+        Task { await refreshSnapshot() }
+    }
+
     func sync() async {
+        if isDemo { return await demoSync() }
         guard let keyHex else { return }
         let relay = ProgressRelay { [weak self] stage, bytesLeft, events in
             Task { @MainActor in self?.show(stage: stage, bytesLeft: bytesLeft, events: events) }
@@ -207,11 +226,17 @@ final class RingStore {
 
     /// Asks the ring which measurements are running.
     func readMeasurements() async {
+        if isDemo { return demoMeasurements { $0 } }
         guard let keyHex else { return }
         await withMeasurements("Reading measurements…") { try await $0.read(keyHex: keyHex) }
     }
 
     func setMeasurement(_ measurement: RingMeasurement, on: Bool) async {
+        if isDemo {
+            return demoMeasurements { status in
+                status.measurement == measurement ? MeasurementStatus(measurement: measurement, state: on ? .on : .off) : status
+            }
+        }
         guard let keyHex else { return }
         await withMeasurements(on ? "Turning it on…" : "Turning it off…") {
             try await $0.set(keyHex: keyHex, measurement: measurement, on: on)
@@ -219,6 +244,9 @@ final class RingStore {
     }
 
     func enableAllMeasurements() async {
+        if isDemo {
+            return demoMeasurements { $0.state == .unavailable ? $0 : MeasurementStatus(measurement: $0.measurement, state: .on) }
+        }
         guard let keyHex else { return }
         await withMeasurements("Turning measurements on…") { try await $0.enableAll(keyHex: keyHex) }
     }
@@ -238,6 +266,7 @@ final class RingStore {
     /// Drops the key (on every device signed in to this iCloud account) and the local data.
     /// The ring itself is untouched and stays locked to the old key.
     func forget() {
+        if isDemo { return exitDemo() }
         RingKeychain.delete()
         // A backup of a forgotten or wiped ring would restore a stale sync cursor later.
         if let serial { Task { await CloudBackup.delete(serial: serial) } }
@@ -343,6 +372,29 @@ final class RingStore {
 
     private var syncTotalBytes: UInt64?
 
+    /// A sync that only looks like one: the sample data is made fresh, as if just read.
+    private func demoSync() async {
+        guard !isBusy else { return }
+        let started = Date.now
+        for step in 0...10 {
+            activity = .working("Syncing")
+            syncProgress = Double(step) / 10
+            try? await Task.sleep(for: .milliseconds(120))
+        }
+        syncProgress = nil
+        activity = .idle
+        lastSyncStats = SyncStats(seconds: Date.now.timeIntervalSince(started), events: 6204)
+        await refreshSnapshot()
+        Haptics.success()
+    }
+
+    private func demoMeasurements(_ change: (MeasurementStatus) -> MeasurementStatus) {
+        let current = measurements ?? Self.measurementOrder.map {
+            MeasurementStatus(measurement: $0, state: $0 == .cardioPpg ? .unavailable : .on)
+        }
+        measurements = current.map(change)
+    }
+
     private func rememberPairing() {
         pairedAt = .now
         UserDefaults.standard.set(pairedAt, forKey: Self.pairedAtDefaultsKey)
@@ -364,10 +416,7 @@ final class RingStore {
 
     /// On a fresh install where iCloud Keychain already supplied the key, bring the history too.
     private func restoreFromCloudIfNeeded() async {
-        guard isPaired, let serial, !FileManager.default.fileExists(atPath: Self.dbPath) else { return }
-        #if DEBUG
-        if DemoData.enabled { return }
-        #endif
+        guard keyHex != nil, !isDemo, let serial, !FileManager.default.fileExists(atPath: Self.dbPath) else { return }
         guard await CloudBackup.isAvailable() else { cloud = .unavailable; return }
         cloud = .restoring
         do {
@@ -378,7 +427,7 @@ final class RingStore {
     }
 
     private func backUpToCloud() async {
-        guard backsUpToCloud, let serial, cloud != .backingUp else { return }
+        guard backsUpToCloud, !isDemo, let serial, cloud != .backingUp else { return }
         guard await CloudBackup.isAvailable() else { cloud = .unavailable; return }
         cloud = .backingUp
         do {
@@ -390,12 +439,11 @@ final class RingStore {
     }
 
     private func refreshSnapshot() async {
-        #if DEBUG
-        if DemoData.enabled {
+        if isDemo {
             data = try? DemoData.make()
+            snapshot = DemoData.snapshot()
             return
         }
-        #endif
         let dbPath = Self.dbPath
         isLoadingData = true
         defer { isLoadingData = false }

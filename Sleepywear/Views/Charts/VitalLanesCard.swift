@@ -12,6 +12,8 @@ struct VitalLane: Identifiable {
     var decimals = 0
     /// Prefix positive values with `+` (deviations from a baseline).
     var signed = false
+    /// False for a vital the ring only records some of the time (HRV while still), so its quiet stretches aren't failures.
+    var hatchesGaps = true
     let points: [VitalPoint]
 
     func text(_ value: Double) -> String {
@@ -21,58 +23,75 @@ struct VitalLane: Identifiable {
 }
 
 /// Vitals stacked on one time axis, with a crosshair that reads every row at once.
-struct NightVitalsCard: View {
+/// Pinch to zoom into a stretch of it; drag sideways to move along once zoomed.
+struct VitalsTimelineCard: View {
+    let title: String
     let lanes: [VitalLane]
-    /// Names of vitals the ring didn't record this night, so their rows are left out.
-    var hidden: [String] = []
+    /// Movement as bars in a last row, on the same axis.
+    var movement: [VitalPoint] = []
     let domain: ClosedRange<Date>
+    let note: String
     @State private var scrubX: CGFloat?
     @State private var width: CGFloat = 0
+    @State private var zoom = ChartZoom()
 
     private static let laneHeight: CGFloat = 52
+    private static let movementHeight: CGFloat = 40
     private static let labelColumn: CGFloat = 46
 
+    private var height: CGFloat {
+        36 + CGFloat(lanes.count) * Self.laneHeight + (movement.isEmpty ? 0 : Self.movementHeight)
+    }
+
     var body: some View {
-        let scale = TimeScale(domain: domain, x0: Self.labelColumn, x1: max(width, Self.labelColumn + 1))
+        let visible = zoom.visible(domain)
+        let scale = TimeScale(domain: visible, x0: Self.labelColumn, x1: max(width, Self.labelColumn + 1))
         let selected = scrubX.map { scale.date(at: $0) }
         VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Eyebrow("VITALS THROUGH THE NIGHT").accessibilityAddTraits(.isHeader)
+            HStack(spacing: 8) {
+                Eyebrow(title).accessibilityAddTraits(.isHeader)
                 Spacer()
-                Eyebrow(selected.map(Format.clock) ?? "DRAG TO READ", color: selected == nil ? Theme.text2 : Theme.text1)
+                ZoomResetButton(zoom: $zoom)
+                Eyebrow(selected.map(Format.clock) ?? (zoom.isZoomed ? "" : "PINCH · DRAG TO READ"),
+                        color: selected == nil ? Theme.text2 : Theme.text1)
                     .accessibilityHidden(true)
             }
+            .frame(minHeight: 28)
             Canvas { context, size in
-                draw(in: context, size: size, scale: TimeScale(domain: domain, x0: Self.labelColumn, x1: size.width), selected: selected)
+                draw(in: context, size: size, scale: TimeScale(domain: visible, x0: Self.labelColumn, x1: size.width), selected: selected)
             }
-            .frame(height: 36 + CGFloat(lanes.count) * Self.laneHeight)
+            .frame(height: height)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             .scrubbing($scrubX)
-            .padding(.top, 12)
+            .chartZooming($zoom, plotX: Self.labelColumn, plotWidth: width - Self.labelColumn, panEnabled: scrubX == nil)
+            .padding(.top, 8)
             .accessibilityElement()
-            .accessibilityLabel("Vitals through the night on one time axis. Lines break where the ring has no data.")
+            .accessibilityLabel("\(title.capitalized), \(Format.clock(visible.lowerBound)) to \(Format.clock(visible.upperBound)). Lines break where the ring has no data.")
             .accessibilityValue(lanes.map { lane in
                 let values = lane.points.map(\.value)
                 return "\(lane.name) \(lane.text(values.min() ?? 0)) to \(lane.text(values.max() ?? 0)) \(lane.unit)"
             }.joined(separator: ". "))
-            ChartNote(footnote).padding(.top, 8)
+            .accessibilityZoomAction { action in
+                withAnimation(.smooth) {
+                    zoom.scale = min(max(zoom.scale * (action.direction == .zoomIn ? 2 : 0.5), 1), ChartZoom.maxScale)
+                    zoom.center = zoom.clampedCenter
+                }
+            }
+            ChartNote(note).padding(.top, 8)
         }
         .dataCard()
     }
 
-    private var footnote: String {
-        let units = lanes.map(\.unit).joined(separator: " · ")
-        let missing = hidden.isEmpty ? "Band: middle 50% of the night. Hatched: no data from the ring."
-            : "\(hidden.joined(separator: " and ")) \(hidden.count == 1 ? "wasn't" : "weren't") recorded, so \(hidden.count == 1 ? "its row is" : "their rows are") hidden."
-        return "\(units). \(missing)"
-    }
-
     private func draw(in context: GraphicsContext, size: CGSize, scale: TimeScale, selected: Date?) {
-        let bottom = 18 + CGFloat(lanes.count) * Self.laneHeight
-        for tick in scale.ticks(everyHours: 2) {
+        let lanesBottom = 18 + CGFloat(lanes.count) * Self.laneHeight
+        let bottom = lanesBottom + (movement.isEmpty ? 0 : Self.movementHeight)
+        let ticks = scale.ticks(target: zoom.isZoomed ? 3 : 4)
+        for tick in ticks.dates {
             context.verticalLine(at: scale.x(tick), from: 18, to: bottom, color: Theme.grid)
-            context.draw(ChartText.axis(ChartText.hour(tick)), at: CGPoint(x: scale.x(tick), y: bottom + 10), anchor: .center)
+            context.draw(ChartText.axis(ChartText.tick(tick, minutes: ticks.minutes)), at: CGPoint(x: scale.x(tick), y: bottom + 10), anchor: .center)
         }
+        var plot = context
+        plot.clip(to: Path(CGRect(x: Self.labelColumn, y: 0, width: size.width - Self.labelColumn, height: size.height)))
         let flip = (selected.map(scale.x) ?? 0) > size.width - 56
         for (index, lane) in lanes.enumerated() {
             let top = 18 + CGFloat(index) * Self.laneHeight
@@ -80,18 +99,32 @@ struct NightVitalsCard: View {
             let low = values.min() ?? 0, high = values.max() ?? 1
             let pad = max((high - low) * 0.12, 0.5)
             let y = ValueScale(low: low - pad, high: high + pad, top: top + 6, bottom: top + Self.laneHeight - 6)
-            let q1 = y.y(VitalPoint.percentile(values, 0.25)), q3 = y.y(VitalPoint.percentile(values, 0.75))
-            let band = CGRect(x: Self.labelColumn, y: q3, width: size.width - Self.labelColumn, height: max(q1 - q3, 2))
-            context.fill(Path(roundedRect: band, cornerRadius: 2), with: .color(lane.color.opacity(0.13)))
-            context.hatchGaps(VitalPoint.gaps(lane.points, in: domain), scale: scale, top: top + 2, bottom: top + Self.laneHeight - 2)
-            context.strokeRuns(VitalPoint.runs(lane.points).map { $0.map { CGPoint(x: scale.x($0.date), y: y.y($0.value)) } },
-                               color: lane.color)
+            if values.count > 2 {
+                let q1 = y.y(VitalPoint.percentile(values, 0.25)), q3 = y.y(VitalPoint.percentile(values, 0.75))
+                let band = CGRect(x: Self.labelColumn, y: q3, width: size.width - Self.labelColumn, height: max(q1 - q3, 2))
+                context.fill(Path(roundedRect: band, cornerRadius: 2), with: .color(lane.color.opacity(0.13)))
+            }
+            if lane.hatchesGaps {
+                plot.hatchGaps(VitalPoint.gaps(lane.points, in: domain), scale: scale, top: top + 2, bottom: top + Self.laneHeight - 2)
+            }
+            plot.strokeRuns(VitalPoint.runs(lane.points).map { $0.map { CGPoint(x: scale.x($0.date), y: y.y($0.value)) } },
+                            color: lane.color)
             context.draw(ChartText.label(lane.title), at: CGPoint(x: 0, y: top + 9), anchor: .leading)
             if let selected, let nearest = lane.points.nearest(to: selected, within: 900) {
                 let point = CGPoint(x: scale.x(nearest.date), y: y.y(nearest.value))
-                context.ringDot(at: point, color: lane.color)
+                plot.ringDot(at: point, color: lane.color)
                 context.drawHaloed(ChartText.axis(lane.text(nearest.value), color: Theme.text1, size: 11),
                                    at: CGPoint(x: scale.x(selected) + (flip ? -7 : 7), y: top + 9), anchor: flip ? .trailing : .leading)
+            }
+        }
+        if !movement.isEmpty {
+            let high = max(movement.map(\.value).max() ?? 1, 1)
+            context.draw(ChartText.label("Move"), at: CGPoint(x: 0, y: lanesBottom + 26), anchor: .leading)
+            let barWidth = max(1.5, min(4, 1.7 * zoom.scale))
+            for point in movement where point.value > 0 {
+                let height = max(1, (Self.movementHeight - 6) * point.value / high)
+                let rect = CGRect(x: scale.x(point.date), y: bottom - height, width: barWidth, height: height)
+                plot.fill(Path(roundedRect: rect, cornerRadius: barWidth / 2), with: .color(Theme.amber))
             }
         }
         if let selected {
@@ -109,41 +142,53 @@ extension [VitalPoint] {
     }
 }
 
-/// Seconds of movement in each stretch of the night.
+/// Seconds of movement in each stretch of the night. Pinch to zoom.
 struct MovementCard: View {
     let points: [VitalPoint]
     let domain: ClosedRange<Date>
+    @State private var zoom = ChartZoom()
+    @State private var width: CGFloat = 0
 
     var body: some View {
         let restless = points.filter { $0.value >= 5 }.count
         VStack(alignment: .leading, spacing: 0) {
-            HStack {
+            HStack(spacing: 8) {
                 Eyebrow("MOVEMENT").accessibilityAddTraits(.isHeader)
                 Spacer()
+                ZoomResetButton(zoom: $zoom)
                 if !points.isEmpty {
                     Eyebrow("\(restless) RESTLESS \(restless == 1 ? "STRETCH" : "STRETCHES")")
                 }
             }
+            .frame(minHeight: 28)
             if points.isEmpty {
                 Text("No movement recorded for this night").font(.subheadline).foregroundStyle(Theme.text2)
                     .frame(maxWidth: .infinity, minHeight: 58, alignment: .leading)
             } else {
                 let high = Swift.max(points.map(\.value).max() ?? 1, 1)
+                let visible = zoom.visible(domain)
                 Canvas { context, size in
-                    let scale = TimeScale(domain: domain, x0: 46, x1: size.width)
-                    for tick in scale.ticks(everyHours: 2) {
+                    let scale = TimeScale(domain: visible, x0: 46, x1: size.width)
+                    let ticks = scale.ticks(target: zoom.isZoomed ? 3 : 4)
+                    for tick in ticks.dates {
                         context.verticalLine(at: scale.x(tick), from: 0, to: 40, color: Theme.grid)
-                        context.draw(ChartText.axis(ChartText.hour(tick)), at: CGPoint(x: scale.x(tick), y: 50), anchor: .center)
+                        context.draw(ChartText.axis(ChartText.tick(tick, minutes: ticks.minutes)), at: CGPoint(x: scale.x(tick), y: 50), anchor: .center)
                     }
                     context.draw(ChartText.label("Move"), at: CGPoint(x: 0, y: 32), anchor: .leading)
+                    var plot = context
+                    plot.clip(to: Path(CGRect(x: 46, y: 0, width: size.width - 46, height: size.height)))
+                    let barWidth = Swift.max(1.5, Swift.min(4, 1.7 * zoom.scale))
                     for point in points where point.value > 0 {
                         let height = Swift.max(1, 38 * point.value / high)
-                        let rect = CGRect(x: scale.x(point.date), y: 40 - height, width: 1.7, height: height)
-                        context.fill(Path(roundedRect: rect, cornerRadius: 0.8), with: .color(Theme.amber))
+                        let rect = CGRect(x: scale.x(point.date), y: 40 - height, width: barWidth, height: height)
+                        plot.fill(Path(roundedRect: rect, cornerRadius: barWidth / 2), with: .color(Theme.amber))
                     }
                 }
                 .frame(height: 58)
-                .padding(.top, 12)
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+                .contentShape(Rectangle())
+                .chartZooming($zoom, plotX: 46, plotWidth: width - 46)
+                .padding(.top, 8)
                 .accessibilityElement()
                 .accessibilityLabel("Movement through the night. Taller bars mean more movement.")
                 .accessibilityValue("\(restless) restless \(restless == 1 ? "stretch" : "stretches")")

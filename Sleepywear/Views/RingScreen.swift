@@ -37,6 +37,8 @@ struct RingScreen: View {
         switch store.activity {
         case .working(let stage): return "CONNECTED · \(stage.trimmingCharacters(in: CharacterSet(charactersIn: "…")).uppercased())"
         case .failed: return "NOT CONNECTED · NEEDS ATTENTION"
+        case .idle where store.isDemo:
+            return "SAMPLE DATA · NO RING CONNECTED"
         case .idle:
             let paired = store.pairedAt.map { Calendar.current.isDateInToday($0) ? "PAIRED TODAY" : "PAIRED \($0.formatted(.dateTime.month(.abbreviated).day()).uppercased())" }
             return [paired, store.serial].compactMap { $0 }.joined(separator: " · ").ifEmpty("PAIRED")
@@ -237,9 +239,7 @@ struct MainTabs: View {
 
     /// Opening the app reads the ring, unless it was read in the last few minutes.
     private func syncIfStale() async {
-        #if DEBUG
-        if DemoData.enabled { return }
-        #endif
+        if store.isDemo { return }
         if let last = store.snapshot?.lastSync, Date.now.timeIntervalSince(last) < 10 * 60 { return }
         await store.sync()
     }
