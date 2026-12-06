@@ -5,7 +5,7 @@ enum Source: String, CaseIterable, Identifiable, Sendable {
     // Heart rate and HRV
     case kinnunen2020, cao2022, miller2022, dial2025
     // Breathing
-    case charlton2016, natarajan2021, miller2020
+    case charlton2016, natarajan2021, miller2020, schafer2008
     // Blood oxygen
     case nitzan2014, louie2018, sjoding2020, baumert2020
     // Skin temperature
@@ -30,6 +30,7 @@ enum Source: String, CaseIterable, Identifiable, Sendable {
         case .charlton2016: "Charlton PH et al. Physiol Meas 2016;37(4):610."
         case .natarajan2021: "Natarajan A et al. NPJ Digit Med 2021;4:136."
         case .miller2020: "Miller DJ et al. PLoS One 2020;15:e0243693."
+        case .schafer2008: "Schäfer A, Kratky KW. Ann Biomed Eng 2008;36(3):476–485."
         case .nitzan2014: "Nitzan M, Romem A, Koppel R. Med Devices (Auckl) 2014;7:231–239."
         case .louie2018: "Louie A, Feiner JR, Bickler PE, et al. Anesthesiology 2018;128:520–530."
         case .sjoding2020: "Sjoding MW et al. N Engl J Med 2020;383:2477–2478."
@@ -64,6 +65,7 @@ enum Source: String, CaseIterable, Identifiable, Sendable {
         case .charlton2016: "10.1088/0967-3334/37/4/610"
         case .natarajan2021: "10.1038/s41746-021-00493-6"
         case .miller2020: "10.1371/journal.pone.0243693"
+        case .schafer2008: "10.1007/s10439-007-9428-1"
         case .nitzan2014: "10.2147/MDER.S47319"
         case .louie2018: "10.1097/ALN.0000000000002002"
         case .sjoding2020: "10.1056/NEJMc2029240"

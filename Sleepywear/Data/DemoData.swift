@@ -75,6 +75,7 @@ enum DemoData {
                     "hr": lane(every: 300) { rhr + 14 * pow(1 - $0, 2) + 3 * sin($0 * 28) + noise(1.5) },
                     "hrv": lane(every: 300) { 44 + 26 * $0 + 8 * sin($0 * 22) + noise(4) },
                     "spo2": lane(every: 240) { _ in 96 + noise(1.2) },
+                    "breath": lane(every: 300) { 14.2 + 0.8 * sin($0 * 9) + noise(0.4) },
                     "temp": lane(every: 600) { 34.1 + 0.8 * sin($0 * 3.1) + noise(0.05) },
                     "motion": lane(every: 120) { _ in Double.random(in: 0...1, using: &generator) < 0.12 ? Double.random(in: 3...22, using: &generator) : 0 },
                 ],

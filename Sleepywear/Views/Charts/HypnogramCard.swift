@@ -126,6 +126,8 @@ struct StagesMissingCard: View {
 struct NightSummaryCard: View {
     let night: Summary.Night
     let hasStages: Bool
+    /// Time asleep by the estimated stages, for a night the ring didn't stage.
+    var estimatedAsleep: Int?
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
@@ -154,11 +156,11 @@ struct NightSummaryCard: View {
             } else if !hasStages {
                 VStack(alignment: typeSize.isAccessibilitySize ? .leading : .trailing, spacing: 3) {
                     Eyebrow("TIME ASLEEP")
-                    Text("—").font(.mono(17, relativeTo: .body)).foregroundStyle(Theme.text1)
-                    Text("needs stages").font(.mono(11, relativeTo: .caption2)).foregroundStyle(Theme.text2)
+                    Text(estimatedAsleep.map(Format.duration) ?? "—").font(.mono(17, relativeTo: .body)).foregroundStyle(Theme.text1)
+                    Text(estimatedAsleep == nil ? "needs stages" : "estimated").font(.mono(11, relativeTo: .caption2)).foregroundStyle(Theme.text2)
                 }
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Time asleep needs stages")
+                .accessibilityLabel(estimatedAsleep.map { "Time asleep, estimated, \(Format.duration($0))" } ?? "Time asleep needs stages")
             }
         }
         .dataCard()

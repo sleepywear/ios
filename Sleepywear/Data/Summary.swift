@@ -79,6 +79,8 @@ struct Summary: Decodable, Sendable {
         struct Score: Decodable, Sendable { var score: Double? }
         struct Series: Decodable, Sendable {
             var hr, hrv, temp, spo2, motion: [[Double]]?
+            /// Filled in by the app, from the ring's breathing estimates or the heartbeat's rhythm.
+            var breath: [[Double]]?
         }
 
         var wakeYmd: String

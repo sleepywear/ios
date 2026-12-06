@@ -141,7 +141,7 @@ enum StageFeatures {
 extension Summary.Night {
     /// Fills in what the core's summary left empty for rings that report differently: blood oxygen from
     /// direct percentage readings, and breathing from the heartbeat once at least 30 minutes of the night
-    /// gave a clear rhythm.
+    /// gave a clear rhythm. Breathing through the night is always filled in, since the summary has none.
     mutating func fillGaps(from inputs: NightStagingInputs) {
         if points(\.spo2).isEmpty {
             let readings = inputs.epochs.compactMap { epoch in
@@ -152,6 +152,15 @@ extension Summary.Night {
                 seriesT?.spo2 = readings
                 spo2Mean = (readings.map { $0[1] }.reduce(0, +) / Double(readings.count)).rounded()
             }
+        }
+        // Breathing through the night, one reading an epoch: the ring's own estimates where it made any.
+        let breathing = inputs.epochs.compactMap { epoch -> [Double]? in
+            let rate = epoch.breath.isEmpty ? epoch.rsaBreath : VitalPoint.percentile(epoch.breath, 0.5)
+            return rate.map { [startUnix + epoch.offsetS + StageFeatures.epochSeconds / 2, $0] }
+        }
+        if !breathing.isEmpty {
+            if seriesT == nil { seriesT = Series() }
+            seriesT?.breath = breathing
         }
         if breathRate == nil {
             let rates = inputs.epochs.compactMap(\.rsaBreath)

@@ -131,14 +131,17 @@ struct NightView: View {
         let baseline = SkinTemperature.baseline(before: night, in: nights)
         let staging = store.data?.staging[night.startUnix]
         let estimated = hasStages ? [] : staging.map { Staging.estimate($0, night: night, model: library.selected) } ?? []
-        NightSummaryCard(night: night, hasStages: hasStages)
+        let efficiency = Staging.efficiency(estimated)
+        // Scaled from the share asleep, since a model leaves epochs without heartbeats unstaged.
+        NightSummaryCard(night: night, hasStages: hasStages,
+                         estimatedAsleep: efficiency.map { Int(Double(night.inBedSeconds) * $0 / 100) })
         if hasStages {
             HypnogramCard(segments: segments, domain: night.start...night.end)
         } else {
             if estimated.isEmpty { StagesMissingCard(night: night) }
             if let staging { EstimatedStagesCard(night: night, inputs: staging) }
         }
-        tiles(hasStages: hasStages, estimatedEfficiency: Staging.efficiency(estimated), baseline: baseline)
+        tiles(hasStages: hasStages, estimatedEfficiency: efficiency, baseline: baseline)
         let lanes = lanes(baseline: baseline)
         if !lanes.isEmpty {
             VitalsTimelineCard(title: "VITALS THROUGH THE NIGHT", lanes: lanes, domain: night.start...night.end, note: vitalsNote(lanes))
@@ -201,6 +204,7 @@ struct NightView: View {
             VitalLane(id: "hr", title: "HR", name: "Heart rate", unit: "bpm", color: Theme.red, points: night.points(\.hr)),
             VitalLane(id: "hrv", title: "HRV", name: "Heart rate variability", unit: "ms", color: Theme.cool, points: night.points(\.hrv)),
             VitalLane(id: "spo2", title: "SpO2", name: "Blood oxygen", unit: "%", color: Theme.violet, points: night.points(\.spo2)),
+            VitalLane(id: "breath", title: "Breath", name: "Breathing", unit: "br/min", color: Theme.green, decimals: 1, points: night.points(\.breath)),
             VitalLane(id: "temp", title: "Temp", name: "Skin temperature",
                       unit: (fahrenheit ? "°F" : "°C") + (baseline == nil ? "" : " vs baseline"), color: Theme.warm,
                       decimals: 1, signed: baseline != nil, points: temperature),
@@ -210,6 +214,7 @@ struct NightView: View {
 
     private func vitalsNote(_ lanes: [VitalLane]) -> String {
         let hidden = [("Heart rate", night.points(\.hr)), ("HRV", night.points(\.hrv)), ("Blood oxygen", night.points(\.spo2)),
+                      ("Breathing", night.points(\.breath)),
                       ("Skin temperature", night.points(\.temp))]
             .filter { $0.1.count <= 1 }.map(\.0)
         let units = lanes.map(\.unit).joined(separator: " · ")
@@ -458,12 +463,12 @@ enum Vital: String, Identifiable {
         }
     }
 
-    /// The readings through the night; breathing arrives as one figure a night, so it has none.
+    /// The readings through the night, five minutes apart.
     func points(_ night: Summary.Night) -> [VitalPoint] {
         let points: [VitalPoint] = switch self {
         case .restingHeartRate: night.points(\.hr)
         case .hrv: night.points(\.hrv)
-        case .breathing: []
+        case .breathing: night.points(\.breath)
         case .bloodOxygen: night.points(\.spo2)
         case .skinTemperature: night.points(\.temp)
         }
@@ -484,7 +489,7 @@ enum Vital: String, Identifiable {
             ("HRV is RMSSD: how much the time between heartbeats changes from one beat to the next, in milliseconds. The ring works it out over five minutes at a time while you sleep; the night's figure is their average, the method Oura uses.",
              "Nightly HRV agrees closely with an ECG, usually within 5–10% (Cao 2022; Dial 2025), though some studies find the ring reads high HRV low (Miller 2022). A single five-minute reading is much noisier than the night.")
         case .breathing:
-            ("The ring estimates breaths per minute from how your breathing speeds and slows your heartbeat. sleepywear keeps only the stretches the ring scored as sleep and shows their median, which ignores stray readings (Miller 2020). Once there are 14 nights, a rise against your usual is noted: a rise of 3 or more is rare when well and often comes with an infection (Natarajan 2021).",
+            ("Breaths per minute from how your breathing speeds and slows your heartbeat: the ring's own estimate, or, for rings that don't make one, sleepywear's, from the strongest rhythm between 6 and 30 a minute in the time between beats (Schäfer 2008). sleepywear keeps only the stretches the ring scored as sleep and shows their median, which ignores stray readings (Miller 2020). Once there are 14 nights, a rise against your usual is noted: a rise of 3 or more is rare when well and often comes with an infection (Natarajan 2021).",
              "Single readings are rough, but a whole night's figure is typically within about 0.5–1 breath a minute of a sleep lab (Charlton 2016; Natarajan 2021). Most adults breathe 12–20 times a minute asleep.")
         case .bloodOxygen:
             ("The ring compares how your finger absorbs red and infrared light and turns that ratio into a percentage with Oura's calibration curve, as all pulse oximeters do (Nitzan 2014). The night's figure is the median reading, with the share of readings under 90%, the level sleep studies count time below (Baumert 2020).",
@@ -499,7 +504,7 @@ enum Vital: String, Identifiable {
         switch self {
         case .restingHeartRate: [.kinnunen2020, .dial2025]
         case .hrv: [.cao2022, .dial2025, .miller2022]
-        case .breathing: [.natarajan2021, .miller2020, .charlton2016]
+        case .breathing: [.natarajan2021, .miller2020, .charlton2016, .schafer2008]
         case .bloodOxygen: [.nitzan2014, .baumert2020, .louie2018, .sjoding2020]
         case .skinTemperature: [.maijala2019, .smarr2020, .krauchi1999]
         }
@@ -511,6 +516,8 @@ struct VitalDetailView: View {
     let vital: Vital
     let nights: [Summary.Night]
     @Binding var selectedNight: Double?
+    @Environment(RingStore.self) private var store
+    @Environment(StageModelLibrary.self) private var library
     @State private var scrubX: CGFloat?
     @State private var width: CGFloat = 0
     @State private var zoom = ChartZoom()
@@ -584,7 +591,9 @@ struct VitalDetailView: View {
     private func throughTheNight(_ night: Summary.Night, points: [VitalPoint]) -> some View {
         let domain = night.start...night.end
         let visible = zoom.visible(domain)
-        let segments = night.stageSegments
+        let segments = night.stageSegments.isEmpty
+            ? store.data?.staging[night.startUnix].map { Staging.estimate($0, night: night, model: library.selected) } ?? []
+            : night.stageSegments
         let scale = TimeScale(domain: visible, x0: 46, x1: max(width, 47))
         let selected = scrubX.map { scale.date(at: $0) }.flatMap { points.nearest(to: $0, within: 900) }
         let values = points.map(\.value)
