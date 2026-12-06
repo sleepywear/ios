@@ -1,6 +1,7 @@
-# sleepyring
+# sleepywear
 
-An iOS app that pairs with an Oura ring and reads its data straight over Bluetooth.
+The iOS app for sleepywear: it pairs with a wearable and reads its data straight over
+Bluetooth. The first supported wearable is the Oura ring.
 No account, no cloud: the pairing key and the data stay on the iPhone.
 
 Part of the sleepypod family; it shares sleepypod's design language (palette, IBM Plex
@@ -19,19 +20,19 @@ Not yet: charts and sleep/HR reports, background sync, tests, App Store icon pol
 
 ```sh
 brew install xcodegen
-scripts/build-core.sh        # Rust ring core → Vendor/ (needs a sibling open_health checkout)
+scripts/build-core.sh        # Rust ring core → Vendor/ (needs open_health at ../../open_health, or OPEN_HEALTH_DIR)
 xcodegen generate
-open Sleepyring.xcodeproj    # or: xcodebuild -scheme Sleepyring -destination 'id=<device>' build
+open Sleepywear.xcodeproj    # or: xcodebuild -scheme Sleepywear -destination 'id=<device>' build
 ```
 
 `Vendor/` and the generated `.xcodeproj` are not committed.
 
 ## Layout
 
-- `Sleepyring/Design` — theme colours and shared components
-- `Sleepyring/Ring` — `RingLink` (CoreBluetooth transport), `RingStore` (pairing key and
+- `Sleepywear/Design` — theme colours and shared components
+- `Sleepywear/Ring` — `RingLink` (CoreBluetooth transport), `RingStore` (pairing key and
   operations), `RingKeychain`
-- `Sleepyring/Views` — onboarding, home, settings
+- `Sleepywear/Views` — onboarding, home, settings
 - `scripts/build-core.sh` — builds the Rust core and its Swift bindings
 
 ## Licence

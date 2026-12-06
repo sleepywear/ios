@@ -65,7 +65,7 @@ struct SettingsSheet: View {
                             SettingsRow("Ring core") { RowValue(coreVersion(), mono: true) }
                         }
                     }
-                    Text("sleepyring is free software under the GNU AGPL v3. The ring core is built on open_oura and open_health, MIT licensed. Not affiliated with Oura.")
+                    Text("sleepywear is free software under the GNU AGPL v3. The ring core is built on open_oura and open_health, MIT licensed. Not affiliated with Oura.")
                         .font(.caption).foregroundStyle(Theme.text3)
                         .padding(.horizontal, 16)
                 }

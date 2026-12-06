@@ -5,7 +5,7 @@ import Security
 enum RingKeychain {
     private static var query: [String: Any] { [
         kSecClass as String: kSecClassGenericPassword,
-        kSecAttrService as String: "com.jonathanng.sleepyring.ring-key",
+        kSecAttrService as String: "com.jonathanng.sleepywear.ring-key",
         kSecAttrAccount as String: "primary",
     ] }
 

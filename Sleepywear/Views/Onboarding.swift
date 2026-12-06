@@ -24,7 +24,7 @@ struct RingDiscoveryMark: View {
     }
 }
 
-/// sleepyring's mark: a band on a rounded tile, the sibling of sleepypod's square.
+/// sleepywear's mark: a band on a rounded tile, the sibling of sleepypod's square.
 struct RingMark: View {
     var size: CGFloat = 48
 
@@ -48,7 +48,7 @@ struct WelcomeView: View {
             RingDiscoveryMark(scanning: store.isBusy)
             VStack(spacing: 10) {
                 Eyebrow(statusEyebrow)
-                Text("sleepyring").font(.largeTitle.weight(.semibold)).foregroundStyle(Theme.text1)
+                Text("sleepywear").font(.largeTitle.weight(.semibold)).foregroundStyle(Theme.text1)
                 Text(statusBody)
                     .font(.callout).foregroundStyle(statusColor)
                     .multilineTextAlignment(.center)

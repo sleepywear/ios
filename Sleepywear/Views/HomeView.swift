@@ -24,7 +24,7 @@ struct HomeView: View {
                 .padding(.vertical, 12)
             }
             .background(Theme.background)
-            .navigationTitle("sleepyring")
+            .navigationTitle("sleepywear")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Settings", systemImage: "gearshape") { showingSettings = true }

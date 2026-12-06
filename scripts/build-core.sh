@@ -4,11 +4,12 @@
 #   Vendor/Generated/oura_core.swift   UniFFI Swift bindings
 #
 # The core is open_health's `oura-core` crate (MIT), which wraps the open_oura protocol,
-# sync and analysis crates. Point OPEN_HEALTH_DIR at a checkout; it defaults to a sibling.
+# sync and analysis crates. Point OPEN_HEALTH_DIR at a checkout; it defaults to
+# ../../open_health (a checkout beside the sleepywear folder).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 REPO="$PWD"
-OPEN_HEALTH_DIR="${OPEN_HEALTH_DIR:-$REPO/../open_health}"
+OPEN_HEALTH_DIR="${OPEN_HEALTH_DIR:-$REPO/../../open_health}"
 
 [ -d "$OPEN_HEALTH_DIR/crates/oura-core" ] || {
   echo "open_health checkout not found at $OPEN_HEALTH_DIR (set OPEN_HEALTH_DIR)" >&2

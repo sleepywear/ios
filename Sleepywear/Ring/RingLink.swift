@@ -33,7 +33,7 @@ final class RingLink: NSObject, BleWriter, @unchecked Sendable {
     /// After the first ring is seen, keep listening this long so the strongest signal wins.
     private static let settle: TimeInterval = 0.8
 
-    private let queue = DispatchQueue(label: "com.jonathanng.sleepyring.ble")
+    private let queue = DispatchQueue(label: "com.jonathanng.sleepywear.ble")
     private var central: CBCentralManager?
     private var peripheral: CBPeripheral?
     private var writeTarget: CBCharacteristic?
@@ -145,7 +145,7 @@ extension RingLink: CBCentralManagerDelegate {
         case .poweredOff:
             fail(RingLinkError.bluetoothUnavailable("Bluetooth is off. Turn it on in Control Centre and try again."))
         case .unauthorized:
-            fail(RingLinkError.bluetoothUnavailable("sleepyring isn't allowed to use Bluetooth. Allow it in Settings › Privacy & Security › Bluetooth."))
+            fail(RingLinkError.bluetoothUnavailable("sleepywear isn't allowed to use Bluetooth. Allow it in Settings › Privacy & Security › Bluetooth."))
         case .unsupported:
             fail(RingLinkError.bluetoothUnavailable("This device has no Bluetooth LE."))
         default:

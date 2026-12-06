@@ -81,7 +81,7 @@ final class RingStore {
     private static let dbPath: String = {
         let directory = URL.applicationSupportDirectory
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        return directory.appending(path: "sleepyring.db").path
+        return directory.appending(path: "sleepywear.db").path
     }()
 
     init() {

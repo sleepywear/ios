@@ -1,7 +1,7 @@
 import SwiftUI
 
 @main
-struct SleepyringApp: App {
+struct SleepywearApp: App {
     @State private var store = RingStore()
 
     var body: some Scene {

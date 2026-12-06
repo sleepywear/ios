@@ -1,5 +1,5 @@
 import AppKit
-// sleepyring app icon: the RingMark band on the dark `background` colour.
+// sleepywear app icon: the RingMark band on the dark `background` colour.
 let size = 1024
 let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: size, pixelsHigh: size, bitsPerSample: 8,
                            samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
