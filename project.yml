@@ -1,0 +1,68 @@
+name: Sleepyring
+options:
+  bundleIdPrefix: com.jonathanng.sleepyring
+  deploymentTarget:
+    iOS: "26.0"
+  xcodeVersion: "26"
+  createIntermediateGroups: true
+  defaultConfig: Debug
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: 1
+    # Color assets named green/red/indigo would clash with the built-in Color symbols.
+    ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: NO
+    ENABLE_USER_SCRIPT_SANDBOXING: false
+
+targets:
+  Sleepyring:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sleepyring
+    dependencies:
+      - target: OuraCore
+      # Rust ring core (static lib) — link, don't embed. Built by scripts/build-core.sh.
+      - framework: Vendor/OuraCore.xcframework
+        embed: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.jonathanng.sleepyring
+        PRODUCT_NAME: Sleepyring
+        SWIFT_STRICT_CONCURRENCY: complete
+        GENERATE_INFOPLIST_FILE: true
+        INFOPLIST_FILE: Sleepyring/Info.plist
+        INFOPLIST_KEY_CFBundleDisplayName: sleepyring
+        INFOPLIST_KEY_UILaunchScreen_Generation: true
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: true
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription: "sleepyring connects to your ring over Bluetooth to pair with it and read your data. Nothing leaves this iPhone."
+        TARGETED_DEVICE_FAMILY: 1
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: ZUR2343J7S
+        OTHER_LDFLAGS: [-lsqlite3]
+
+  # UniFFI-generated Swift bindings for the Rust core, kept in their own module so the
+  # generated file can stay in Swift 5 mode while the app builds with strict concurrency.
+  OuraCore:
+    type: library.static
+    platform: iOS
+    sources:
+      - path: Vendor/Generated/oura_core.swift
+    dependencies:
+      - framework: Vendor/OuraCore.xcframework
+        embed: false
+    settings:
+      base:
+        PRODUCT_NAME: OuraCore
+        SWIFT_VERSION: "5.0"
+        SWIFT_STRICT_CONCURRENCY: minimal
+        SWIFT_SUPPRESS_WARNINGS: YES
+
+schemes:
+  Sleepyring:
+    build:
+      targets:
+        Sleepyring: all

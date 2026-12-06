@@ -1,0 +1,229 @@
+import Foundation
+import Observation
+import OuraCore
+import UIKit
+
+// The UniFFI bindings predate strict concurrency. A session is internally synchronised
+// (channels on the Rust side) and the reports are plain values.
+extension RingSession: @retroactive @unchecked Sendable {}
+extension PairReport: @retroactive @unchecked Sendable {}
+extension SyncReport: @retroactive @unchecked Sendable {}
+
+/// What the local database knows about the ring, for the home screen.
+struct RingSnapshot: Sendable {
+    struct EventCount: Sendable, Identifiable {
+        let kind: String
+        let count: Int
+        var id: String { kind }
+    }
+
+    var serial: String?
+    var hardware: String?
+    var firmware: String?
+    var lastSync: Date?
+    var totalEvents = 0
+    var counts: [EventCount] = []
+
+    nonisolated static func read(dbPath: String) -> RingSnapshot? {
+        guard FileManager.default.fileExists(atPath: dbPath),
+              let json = try? JSONSerialization.jsonObject(with: Data(quickSummaryJson(dbPath: dbPath).utf8)) as? [String: Any],
+              json["error"] == nil else { return nil }
+        var snapshot = RingSnapshot()
+        if let device = json["device"] as? [String: Any] {
+            snapshot.serial = device["serial"] as? String
+            snapshot.hardware = device["hardware_id"] as? String
+            snapshot.firmware = device["firmware"] as? String
+            if let unix = (device["last_sync_unix"] as? NSNumber)?.doubleValue, unix > 0 {
+                snapshot.lastSync = Date(timeIntervalSince1970: unix)
+            }
+        }
+        snapshot.totalEvents = (json["total_events"] as? NSNumber)?.intValue ?? 0
+        snapshot.counts = (json["event_counts"] as? [[String: Any]] ?? []).compactMap {
+            guard let kind = $0["kind"] as? String, let count = ($0["count"] as? NSNumber)?.intValue else { return nil }
+            return EventCount(kind: kind, count: count)
+        }
+        .sorted { $0.count > $1.count }
+        return snapshot
+    }
+}
+
+private final class ProgressRelay: SyncProgressListener, Sendable {
+    private let report: @Sendable (String, UInt64, UInt32) -> Void
+    init(_ report: @escaping @Sendable (String, UInt64, UInt32) -> Void) { self.report = report }
+    func onProgress(stage: String, bytesLeft: UInt64, eventsSynced: UInt32) { report(stage, bytesLeft, eventsSynced) }
+}
+
+/// Owns the pairing key and runs every ring operation, one at a time.
+@MainActor
+@Observable
+final class RingStore {
+    enum Activity: Equatable {
+        case idle
+        case working(String)
+        case failed(String)
+    }
+
+    private(set) var keyHex: String?
+    private(set) var serial: String?
+    private(set) var activity = Activity.idle
+    private(set) var snapshot: RingSnapshot?
+    /// A key minted moments ago that the user has not yet confirmed backing up.
+    private(set) var unconfirmedKey: String?
+
+    var isBusy: Bool {
+        if case .working = activity { true } else { false }
+    }
+
+    var isPaired: Bool { keyHex != nil }
+
+    private static let serialDefaultsKey = "ring.serial"
+
+    private static let dbPath: String = {
+        let directory = URL.applicationSupportDirectory
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        return directory.appending(path: "sleepyring.db").path
+    }()
+
+    init() {
+        keyHex = RingKeychain.load()
+        serial = UserDefaults.standard.string(forKey: Self.serialDefaultsKey)
+        Task { await refreshSnapshot() }
+    }
+
+    // MARK: Operations
+
+    /// Adopt a factory-reset ring: mint a key on this iPhone and install it.
+    func pair() async {
+        guard let report = await withRing("Installing a pairing key…", { try await $0.pair(existingKeyHex: nil) }) else { return }
+        // Persist before anything else: this is the only copy of the key.
+        RingKeychain.save(report.keyHex)
+        keyHex = report.keyHex
+        remember(serial: report.serial)
+        unconfirmedKey = report.keyHex
+        Haptics.success()
+    }
+
+    /// Use a key that already exists (exported from another app or a desktop pairing).
+    /// Returns false when the text is not a 16-byte hex key.
+    func adopt(key: String) -> Bool {
+        guard let normalised = Self.normalise(key: key) else { return false }
+        RingKeychain.save(normalised)
+        keyHex = normalised
+        return true
+    }
+
+    func confirmKeyBackedUp() {
+        unconfirmedKey = nil
+    }
+
+    func sync() async {
+        guard let keyHex else { return }
+        let relay = ProgressRelay { [weak self] stage, bytesLeft, events in
+            Task { @MainActor in self?.show(stage: stage, bytesLeft: bytesLeft, events: events) }
+        }
+        let dbPath = Self.dbPath
+        guard let report = await withRing("Authenticating…", {
+            try await $0.sync(dbPath: dbPath, keyHex: keyHex, progress: relay)
+        }) else { return }
+        remember(serial: report.serial)
+        await refreshSnapshot()
+        Haptics.success()
+    }
+
+    /// Wipes the ring. Only the ring whose serial this iPhone knows can be wiped.
+    func factoryReset() async {
+        guard let keyHex, let serial else {
+            activity = .failed("Sync once first, so the ring's serial is known and the right ring gets wiped.")
+            return
+        }
+        guard await withRing("Wiping the ring…", {
+            try await $0.factoryReset(keyHex: keyHex, confirmSerial: serial)
+        }) != nil else { return }
+        forget()
+    }
+
+    /// Drops the key and the local data. The ring itself is untouched and stays locked to the old key.
+    func forget() {
+        RingKeychain.delete()
+        keyHex = nil
+        unconfirmedKey = nil
+        serial = nil
+        snapshot = nil
+        UserDefaults.standard.removeObject(forKey: Self.serialDefaultsKey)
+        for suffix in ["", "-wal", "-shm"] {
+            try? FileManager.default.removeItem(atPath: Self.dbPath + suffix)
+        }
+    }
+
+    func dismissFailure() {
+        if case .failed = activity { activity = .idle }
+    }
+
+    // MARK: Internals
+
+    private func withRing<T: Sendable>(_ label: String, _ operation: @MainActor (RingSession) async throws -> T) async -> T? {
+        guard !isBusy else { return nil }
+        activity = .working("Looking for your ring…")
+        UIApplication.shared.isIdleTimerDisabled = true
+        let link = RingLink()
+        let session = RingSession(writer: link)
+        defer {
+            link.disconnect()
+            UIApplication.shared.isIdleTimerDisabled = false
+        }
+        do {
+            try await link.connect(
+                onStage: { [weak self] stage in Task { @MainActor in self?.activity = .working(stage) } },
+                onFrame: { session.pushFrame(data: $0) },
+                onDrop: { session.cancel(reason: $0) }
+            )
+            activity = .working(label)
+            let value = try await operation(session)
+            activity = .idle
+            return value
+        } catch {
+            activity = .failed(Self.describe(error))
+            Haptics.failure()
+            return nil
+        }
+    }
+
+    private func show(stage: String, bytesLeft: UInt64, events: UInt32) {
+        guard isBusy else { return }
+        switch stage {
+        case "auth": activity = .working("Authenticating…")
+        case "setup": activity = .working("Preparing the ring…")
+        default:
+            let remaining = bytesLeft > 0 ? " · \(ByteCountFormatter.string(fromByteCount: Int64(bytesLeft), countStyle: .file)) left" : ""
+            activity = .working("Syncing · \(events.formatted()) events\(remaining)")
+        }
+    }
+
+    private func remember(serial: String) {
+        guard !serial.isEmpty else { return }
+        self.serial = serial
+        UserDefaults.standard.set(serial, forKey: Self.serialDefaultsKey)
+    }
+
+    private func refreshSnapshot() async {
+        let dbPath = Self.dbPath
+        snapshot = await Task.detached { RingSnapshot.read(dbPath: dbPath) }.value
+        if serial == nil, let known = snapshot?.serial { remember(serial: known) }
+    }
+
+    private static func describe(_ error: Error) -> String {
+        switch error {
+        case SyncError.Failed(let message): message
+        case SyncError.Interrupted(let reason): reason
+        case SyncError.Storage(_, _, _, let message, _, _): "Couldn't save ring data: \(message)"
+        default: error.localizedDescription
+        }
+    }
+
+    /// 32 hex characters, tolerating the spaces, colons and line breaks a copied key picks up.
+    static func normalise(key: String) -> String? {
+        let hex = key.lowercased().filter(\.isHexDigit)
+        let stripped = key.filter { !$0.isWhitespace && $0 != ":" && $0 != "-" }
+        return hex.count == 32 && stripped.count == 32 ? hex : nil
+    }
+}

@@ -1,0 +1,18 @@
+# Xcode
+*.xcodeproj/
+DerivedData/
+build/
+*.ipa
+*.dSYM.zip
+*.dSYM
+
+# Rust ring core, built by scripts/build-core.sh
+Vendor/
+
+# Ring data and keys — never commit
+*.db
+*.key
+*.hex
+
+.DS_Store
+.claude/settings.local.json
