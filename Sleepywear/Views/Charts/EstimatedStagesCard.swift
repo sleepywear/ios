@@ -56,13 +56,12 @@ struct EstimatedStagesCard: View {
 
     private func estimate(_ id: String) -> (segments: [StageSegment], badge: String, note: String, empty: String) {
         if id != StageModelLibrary.rulesID, let model = library.selected {
-            let stages = model.stages(inputs, night: night)
-            return (Staging.segments(stages, from: night.start, length: StageFeatures.epochSeconds),
+            return (Staging.estimate(inputs, night: night, model: model),
                     "MODEL · ESTIMATE",
                     "\(model.name) \(model.version), in 5-minute steps from the ring's heart rate and movement\(model.trainedOn.map { ". Trained on \($0)" } ?? ""). Experimental; gaps had no heartbeats. Not counted in the night's totals.",
                     "Too few heartbeats this night for \(model.name) to stage it.")
         }
-        return (inputs.rules.map { Staging.ruleSegments($0, from: night.start) } ?? [],
+        return (Staging.estimate(inputs, night: night, model: nil),
                 "RULES · ESTIMATE",
                 "Rules over the ring's heart rate, HRV and movement, in 30-second steps (open_health's signal staging). A rough guide, not the ring's staging; not counted in the night's totals.",
                 "The night is too short, or has too little heart rate, for the rules to stage it.")

@@ -113,7 +113,7 @@ struct StagesMissingCard: View {
             Text("No sleep stages for this night. In bed from \(Format.clock(night.start)) to \(Format.clock(night.end)).")
                 .font(.subheadline).foregroundStyle(Theme.text1)
                 .fixedSize(horizontal: false, vertical: true)
-            Text("The ring can stop staging sleep when its battery runs low, while it keeps measuring vitals. The rest of this night's data is unaffected.")
+            Text("Some rings leave staging to the phone, and any ring can stop staging when its battery runs low. The rest of this night's data is unaffected.")
                 .font(.footnote).foregroundStyle(Theme.text2)
                 .fixedSize(horizontal: false, vertical: true)
         }

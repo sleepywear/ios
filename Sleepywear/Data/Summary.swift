@@ -90,6 +90,8 @@ struct Summary: Decodable, Sendable {
         var skinTemp: Double?
         var spo2Mean: Double?
         var breathRate: Double?
+        /// True when `breathRate` was read from the heartbeat because the ring sent none.
+        var breathFromHeartbeat: Bool?
         var stagesFull: [Int]?
         var efficiency: Double?
         var metrics: Metrics?
@@ -241,6 +243,7 @@ struct DayVitals: Sendable {
             var intervalMin: Double?
             var motionSeconds: Double?
             var r: [Double]?
+            var spo2Percent: [Double]?
             var ppgSamples: [Double]?
             var absoluteMarkers: Int?
         }
@@ -257,7 +260,9 @@ struct DayVitals: Sendable {
         let averages = events("hrv_event", limit: 2000)
         let motion = events("motion_event", limit: 3000)
         let oxygen = events("spo2_r_pi_event", limit: 3000)
-        let newest = (beats + averages + motion + oxygen).compactMap(\.unixS).max() ?? Date.now.timeIntervalSince1970
+        // Newer rings send percentages directly, one a second, thirteen to an event.
+        let percentages = events("spo2_event", limit: 7000)
+        let newest = (beats + averages + motion + oxygen + percentages).compactMap(\.unixS).max() ?? Date.now.timeIntervalSince1970
         let cutoff = newest - hours * 3600
 
         var heart: [(Double, Double)] = [], hrv: [(Double, Double)] = []
@@ -287,6 +292,9 @@ struct DayVitals: Sendable {
             guard let at = event.unixS, at >= cutoff else { return [] }
             return (event.decoded?.r ?? []).filter { (0.40...1.45).contains($0) }
                 .map { r in (at, min(max(105.2 - 5.1 * r - 13.4 * r * r, 70), 100)) }
+        } + percentages.flatMap { event -> [(Double, Double)] in
+            guard let at = event.unixS, at >= cutoff else { return [] }
+            return (event.decoded?.spo2Percent ?? []).filter { (70...100).contains($0) }.map { (at, $0) }
         }
         return DayVitals(heartRate: buckets(heart, seconds: 300), hrv: buckets(hrv, seconds: 300),
                          spo2: buckets(saturation, seconds: 300), movement: moved.sorted { $0.date < $1.date },
@@ -375,6 +383,9 @@ struct RingData: Sendable {
                               hourly: hourlyHrJson(dbPath: dbPath, tzOffset: offset, days: 7))
         data.day = DayVitals.load(dbPath: dbPath)
         data.staging = NightStagingInputs.load(dbPath: dbPath, nights: data.summary.nights)
+        for index in data.summary.nights.indices {
+            if let inputs = data.staging[data.summary.nights[index].startUnix] { data.summary.nights[index].fillGaps(from: inputs) }
+        }
         // The core's step and energy sums use a flat cadence, a fixed stride and a whole day of
         // resting energy; recount each day from the ring's minutes instead (see `ActivityMath`).
         let body = BodyProfile.load(dbPath: dbPath) ?? BodyProfile()

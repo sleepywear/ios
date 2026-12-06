@@ -15,6 +15,10 @@ struct NightStagingInputs: Sendable {
         /// The ring's 5-minute RMSSD averages and its breathing-rate estimates that fall in the epoch.
         var hrv: [Double] = []
         var breath: [Double] = []
+        /// Median blood oxygen from the ring's direct percentage readings, for rings that send them.
+        var spo2: Double?
+        /// Breathing rate read from the heartbeat's rhythm, for rings that don't estimate breathing.
+        var rsaBreath: Double?
     }
 
     /// 30-second stage codes from open_health's signal stager, nil when it couldn't run.
@@ -134,7 +138,49 @@ enum StageFeatures {
 }
 
 /// How a night was staged when the ring didn't, and how either estimate compares with the ring when it did.
+extension Summary.Night {
+    /// Fills in what the core's summary left empty for rings that report differently: blood oxygen from
+    /// direct percentage readings, and breathing from the heartbeat once at least 30 minutes of the night
+    /// gave a clear rhythm.
+    mutating func fillGaps(from inputs: NightStagingInputs) {
+        if points(\.spo2).isEmpty {
+            let readings = inputs.epochs.compactMap { epoch in
+                epoch.spo2.map { [startUnix + epoch.offsetS + StageFeatures.epochSeconds / 2, $0] }
+            }
+            if !readings.isEmpty {
+                if seriesT == nil { seriesT = Series() }
+                seriesT?.spo2 = readings
+                spo2Mean = (readings.map { $0[1] }.reduce(0, +) / Double(readings.count)).rounded()
+            }
+        }
+        if breathRate == nil {
+            let rates = inputs.epochs.compactMap(\.rsaBreath)
+            if rates.count >= 6 {
+                breathRate = (VitalPoint.percentile(rates, 0.5) * 10).rounded() / 10
+                breathFromHeartbeat = true
+            }
+        }
+    }
+}
+
 enum Staging {
+    /// The night's stages by the chosen method: the rules, or `model` when one is chosen.
+    static func estimate(_ inputs: NightStagingInputs, night: Summary.Night, model: StageModelLibrary.Model?) -> [StageSegment] {
+        if let model {
+            return segments(model.stages(inputs, night: night), from: night.start, length: StageFeatures.epochSeconds)
+        }
+        return inputs.rules.map { ruleSegments($0, from: night.start) } ?? []
+    }
+
+    /// Share of the staged time spent asleep, 0–100; nil without stages.
+    static func efficiency(_ segments: [StageSegment]) -> Double? {
+        let staged = segments.reduce(0) { $0 + $1.end.timeIntervalSince($1.start) }
+        guard staged > 0 else { return nil }
+        let asleep = segments.filter { $0.stage != .wake }.reduce(0) { $0 + $1.end.timeIntervalSince($1.start) }
+        return (asleep / staged * 100).rounded()
+    }
+
+
     /// A model's classes: 0 wake, 1 light, 2 deep, 3 REM (sleepypod's order).
     static func stage(forClass label: Int64) -> SleepStage? {
         switch label {

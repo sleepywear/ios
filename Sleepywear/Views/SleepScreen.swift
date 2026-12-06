@@ -123,20 +123,22 @@ struct NightView: View {
     let nights: [Summary.Night]
     @Binding var selectedNight: Double?
     @Environment(RingStore.self) private var store
+    @Environment(StageModelLibrary.self) private var library
 
     var body: some View {
         let segments = night.stageSegments
         let hasStages = !segments.isEmpty
         let baseline = SkinTemperature.baseline(before: night, in: nights)
         let staging = store.data?.staging[night.startUnix]
+        let estimated = hasStages ? [] : staging.map { Staging.estimate($0, night: night, model: library.selected) } ?? []
         NightSummaryCard(night: night, hasStages: hasStages)
         if hasStages {
             HypnogramCard(segments: segments, domain: night.start...night.end)
         } else {
-            StagesMissingCard(night: night)
+            if estimated.isEmpty { StagesMissingCard(night: night) }
             if let staging { EstimatedStagesCard(night: night, inputs: staging) }
         }
-        tiles(hasStages: hasStages, baseline: baseline)
+        tiles(hasStages: hasStages, estimatedEfficiency: Staging.efficiency(estimated), baseline: baseline)
         let lanes = lanes(baseline: baseline)
         if !lanes.isEmpty {
             VitalsTimelineCard(title: "VITALS THROUGH THE NIGHT", lanes: lanes, domain: night.start...night.end, note: vitalsNote(lanes))
@@ -145,7 +147,7 @@ struct NightView: View {
         if hasStages, let staging { StagingCheckCard(night: night, inputs: staging) }
     }
 
-    private func tiles(hasStages: Bool, baseline: Double?) -> some View {
+    private func tiles(hasStages: Bool, estimatedEfficiency: Double?, baseline: Double?) -> some View {
         let temperature = SkinTemperature.tile(night.skinTemp, baseline: baseline)
         return MetricGrid {
             detailLink(.restingHeartRate) {
@@ -158,7 +160,9 @@ struct NightView: View {
             }
             detailLink(.breathing) {
                 MetricTile(title: "BREATHING", color: Theme.green, value: Format.number(night.breathRate, decimals: 1),
-                           note: night.breathRate == nil ? "Not recorded that night" : Breathing.note(night, in: nights), spokenTitle: "Breathing rate")
+                           note: night.breathRate == nil ? "Not recorded that night"
+                               : night.breathFromHeartbeat == true ? "breaths/min · from heartbeat" : Breathing.note(night, in: nights),
+                           spokenTitle: "Breathing rate")
             }
             detailLink(.bloodOxygen) {
                 MetricTile(title: "BLOOD OXYGEN", color: Theme.violet, value: Format.number(night.spo2Typical),
@@ -168,8 +172,8 @@ struct NightView: View {
                 MetricTile(title: "SKIN TEMP", color: Theme.warm, value: temperature.value, note: temperature.note,
                            spokenTitle: "Skin temperature")
             }
-            MetricTile(title: "EFFICIENCY", color: Theme.text2, value: hasStages ? Format.number(night.efficiency) : "—",
-                       note: hasStages ? "% of time in bed asleep" : "Needs sleep stages")
+            MetricTile(title: "EFFICIENCY", color: Theme.text2, value: Format.number(hasStages ? night.efficiency : estimatedEfficiency),
+                       note: hasStages ? "% of time in bed asleep" : estimatedEfficiency == nil ? "Needs sleep stages" : "% asleep · estimated")
         }
     }
 
