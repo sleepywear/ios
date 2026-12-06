@@ -12,15 +12,17 @@ name = "sleepywear_core"
 crate-type = ["lib", "staticlib", "cdylib"]
 
 [dependencies]
-# The upstream ring core (pairing, sync, summaries). Its UniFFI surface is re-exported
-# from this crate, so the app links a single library.
-oura-core = { git = "https://github.com/Th0rgal/open_health", rev = "8f616ec5bdf569e7faecbcefa2b8eff6f69ae2bc" }
+# The ring core (pairing, sync, summaries), from the org's forks of Th0rgal's open_health and
+# open_oura, so fixes can land there first. Its UniFFI surface is re-exported from this crate,
+# so the app links a single library.
+oura-core = { git = "https://github.com/sleepywear/open-health", rev = "8f616ec5bdf569e7faecbcefa2b8eff6f69ae2bc" }
 # Same revision oura-core pins, so cargo resolves one copy of each.
-oura-link = { git = "https://github.com/Th0rgal/open_oura", rev = "4f7957d3304c4084f0e1e703f3d84606bf10b781", default-features = false }
-oura-protocol = { git = "https://github.com/Th0rgal/open_oura", rev = "4f7957d3304c4084f0e1e703f3d84606bf10b781" }
+oura-link = { git = "https://github.com/sleepywear/open-oura", rev = "4f7957d3304c4084f0e1e703f3d84606bf10b781", default-features = false }
+oura-protocol = { git = "https://github.com/sleepywear/open-oura", rev = "4f7957d3304c4084f0e1e703f3d84606bf10b781" }
 # The rules stager (signal staging) and the event store, for staging nights the ring didn't.
-oura-summary = { git = "https://github.com/Th0rgal/open_health", rev = "8f616ec5bdf569e7faecbcefa2b8eff6f69ae2bc" }
-oura-store = { git = "https://github.com/Th0rgal/open_oura", rev = "4f7957d3304c4084f0e1e703f3d84606bf10b781" }
+oura-summary = { git = "https://github.com/sleepywear/open-health", rev = "8f616ec5bdf569e7faecbcefa2b8eff6f69ae2bc" }
+# open_health's vendored copy, the one oura-core builds against (see the patch below).
+oura-store = { git = "https://github.com/sleepywear/open-health", rev = "8f616ec5bdf569e7faecbcefa2b8eff6f69ae2bc" }
 serde_json = "1"
 uniffi = { version = "0.28", features = ["cli", "tokio"] }
 tokio = { version = "1", features = ["sync", "rt", "macros", "time"] }
@@ -35,7 +37,11 @@ path = "uniffi-bindgen.rs"
 lto = true
 strip = true
 
-# open_health builds against its own vendored oura-store; a git dependency doesn't
-# inherit that patch, so it is repeated here.
+# The forks' own manifests still name Th0rgal's repositories; send those to the forks too, so
+# cargo resolves one copy of each crate. open_health builds against its own vendored oura-store,
+# and a git dependency doesn't inherit that patch, so it is repeated here.
 [patch."https://github.com/Th0rgal/open_oura"]
-oura-store = { git = "https://github.com/Th0rgal/open_health", rev = "8f616ec5bdf569e7faecbcefa2b8eff6f69ae2bc" }
+oura-store = { git = "https://github.com/sleepywear/open-health", rev = "8f616ec5bdf569e7faecbcefa2b8eff6f69ae2bc" }
+oura-analysis = { git = "https://github.com/sleepywear/open-oura", rev = "4f7957d3304c4084f0e1e703f3d84606bf10b781" }
+oura-protocol = { git = "https://github.com/sleepywear/open-oura", rev = "4f7957d3304c4084f0e1e703f3d84606bf10b781" }
+oura-link = { git = "https://github.com/sleepywear/open-oura", rev = "4f7957d3304c4084f0e1e703f3d84606bf10b781", default-features = false }

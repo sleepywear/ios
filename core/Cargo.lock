@@ -663,7 +663,7 @@ checksum = "384b8ab6d37215f3c5301a95a4accb5d64aa607f1fcb26a11b5303878451b4fe"
 [[package]]
 name = "oura-analysis"
 version = "0.1.0"
-source = "git+https://github.com/Th0rgal/open_oura?rev=4f7957d3304c4084f0e1e703f3d84606bf10b781#4f7957d3304c4084f0e1e703f3d84606bf10b781"
+source = "git+https://github.com/sleepywear/open-oura?rev=4f7957d3304c4084f0e1e703f3d84606bf10b781#4f7957d3304c4084f0e1e703f3d84606bf10b781"
 dependencies = [
  "oura-protocol",
  "serde",
@@ -673,7 +673,7 @@ dependencies = [
 [[package]]
 name = "oura-core"
 version = "0.1.0"
-source = "git+https://github.com/Th0rgal/open_health?rev=8f616ec5bdf569e7faecbcefa2b8eff6f69ae2bc#8f616ec5bdf569e7faecbcefa2b8eff6f69ae2bc"
+source = "git+https://github.com/sleepywear/open-health?rev=8f616ec5bdf569e7faecbcefa2b8eff6f69ae2bc#8f616ec5bdf569e7faecbcefa2b8eff6f69ae2bc"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -693,7 +693,7 @@ dependencies = [
 [[package]]
 name = "oura-link"
 version = "0.1.0"
-source = "git+https://github.com/Th0rgal/open_oura?rev=4f7957d3304c4084f0e1e703f3d84606bf10b781#4f7957d3304c4084f0e1e703f3d84606bf10b781"
+source = "git+https://github.com/sleepywear/open-oura?rev=4f7957d3304c4084f0e1e703f3d84606bf10b781#4f7957d3304c4084f0e1e703f3d84606bf10b781"
 dependencies = [
  "async-trait",
  "futures",
@@ -708,7 +708,7 @@ dependencies = [
 [[package]]
 name = "oura-protocol"
 version = "0.1.0"
-source = "git+https://github.com/Th0rgal/open_oura?rev=4f7957d3304c4084f0e1e703f3d84606bf10b781#4f7957d3304c4084f0e1e703f3d84606bf10b781"
+source = "git+https://github.com/sleepywear/open-oura?rev=4f7957d3304c4084f0e1e703f3d84606bf10b781#4f7957d3304c4084f0e1e703f3d84606bf10b781"
 dependencies = [
  "aes",
  "hex",
@@ -720,7 +720,7 @@ dependencies = [
 [[package]]
 name = "oura-store"
 version = "0.1.0"
-source = "git+https://github.com/Th0rgal/open_health?rev=8f616ec5bdf569e7faecbcefa2b8eff6f69ae2bc#8f616ec5bdf569e7faecbcefa2b8eff6f69ae2bc"
+source = "git+https://github.com/sleepywear/open-health?rev=8f616ec5bdf569e7faecbcefa2b8eff6f69ae2bc#8f616ec5bdf569e7faecbcefa2b8eff6f69ae2bc"
 dependencies = [
  "oura-protocol",
  "rusqlite",
@@ -731,7 +731,7 @@ dependencies = [
 [[package]]
 name = "oura-summary"
 version = "0.1.0"
-source = "git+https://github.com/Th0rgal/open_health?rev=8f616ec5bdf569e7faecbcefa2b8eff6f69ae2bc#8f616ec5bdf569e7faecbcefa2b8eff6f69ae2bc"
+source = "git+https://github.com/sleepywear/open-health?rev=8f616ec5bdf569e7faecbcefa2b8eff6f69ae2bc#8f616ec5bdf569e7faecbcefa2b8eff6f69ae2bc"
 dependencies = [
  "anyhow",
  "oura-analysis",
