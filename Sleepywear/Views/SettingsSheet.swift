@@ -89,7 +89,17 @@ struct SettingsSheet: View {
                                 .tint(Theme.text1)
                                 .frame(minHeight: 52)
                             }
-                            Text("Your data goes to your own iCloud and nowhere else. sleepywear has no account and no server.")
+                            Toggle(isOn: Binding(get: { store.keepsExportFolder }, set: { store.keepsExportFolder = $0 })) {
+                                HStack {
+                                    Text("Keep a files folder").font(.body).foregroundStyle(Theme.text1)
+                                    Spacer(minLength: 8)
+                                    Eyebrow(store.keepsExportFolder ? "ON" : "OFF", color: Theme.text1).accessibilityHidden(true)
+                                }
+                            }
+                            .tint(Theme.text1)
+                            .frame(minHeight: 52)
+                            if store.keepsExportFolder { ExportFolderDetail() }
+                            Text("Your data goes to your own iCloud and nowhere else. sleepywear has no account and no server. The files folder holds the database and CSVs of your nights, their readings and your days, rewritten after every sync, for other apps to read.")
                                 .font(.footnote).foregroundStyle(Theme.text2)
                                 .fixedSize(horizontal: false, vertical: true)
                                 .padding(.top, 6).padding(.bottom, 14)
@@ -286,5 +296,48 @@ struct BodyProfileEditor: View {
             }
         }
         .frame(minHeight: 52)
+    }
+}
+
+/// Where the export folder is, with its path to copy and a way into Files.
+private struct ExportFolderDetail: View {
+    @Environment(RingStore.self) private var store
+    @State private var copied = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let problem = store.exportFolderProblem {
+                Text(problem).font(.footnote).foregroundStyle(Theme.danger)
+            } else if let folder = store.exportFolder {
+                let inICloud = ExportFolder.isInICloud(folder.url)
+                ValueRow("Location", value: inICloud ? "iCloud Drive › sleepywear" : "On My iPhone › sleepywear")
+                ValueRow("Updated", value: Format.clock(folder.at))
+                Text(macPath(folder.url, inICloud: inICloud))
+                    .font(.mono(11, relativeTo: .caption2)).foregroundStyle(Theme.text2)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 10) {
+                    Button {
+                        UIPasteboard.general.string = macPath(folder.url, inICloud: inICloud)
+                        Haptics.tap()
+                        copied = true
+                    } label: {
+                        Label(copied ? "Copied" : "Copy path", systemImage: copied ? "checkmark" : "doc.on.doc")
+                    }
+                    if let files = URL(string: "shareddocuments://" + folder.url.path(percentEncoded: true)) {
+                        Button { UIApplication.shared.open(files) } label: { Label("Open in Files", systemImage: "folder") }
+                    }
+                }
+                .buttonStyle(GlassButtonStyle(height: 44, font: .subheadline.weight(.medium)))
+            } else {
+                Text("Writing it…").font(.footnote).foregroundStyle(Theme.text2)
+            }
+        }
+        .padding(.bottom, 6)
+    }
+
+    /// On a Mac signed in to the same iCloud, the folder's path; on this iPhone's own storage, the Files location.
+    private func macPath(_ url: URL, inICloud: Bool) -> String {
+        inICloud ? "~/Library/Mobile Documents/iCloud~com~jonathanng~sleepywear/Documents" : url.path
     }
 }

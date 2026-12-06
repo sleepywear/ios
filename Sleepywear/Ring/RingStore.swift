@@ -123,6 +123,16 @@ final class RingStore {
         }
     }
     nonisolated static let backgroundSyncTask = "com.jonathanng.sleepywear.sync"
+    /// Whether a folder of files another app can read is kept up to date after each sync (see `ExportFolder`).
+    var keepsExportFolder = UserDefaults.standard.bool(forKey: RingStore.exportFolderDefaultsKey) {
+        didSet {
+            UserDefaults.standard.set(keepsExportFolder, forKey: Self.exportFolderDefaultsKey)
+            if keepsExportFolder { Task { await updateExportFolder() } }
+        }
+    }
+    /// Where the folder was last written, and when; nil until it has been.
+    private(set) var exportFolder: (url: URL, at: Date)?
+    private(set) var exportFolderProblem: String?
     /// True while the phone is still looking for the ring, the one stage that can be abandoned safely.
     private(set) var isSearching = false
     private var currentLink: RingLink?
@@ -145,6 +155,7 @@ final class RingStore {
     private static let syncStatsDefaultsKey = "ring.lastSyncStats"
     private static let backupDefaultsKey = "cloud.backupOn"
     private static let backgroundSyncDefaultsKey = "sync.background"
+    private static let exportFolderDefaultsKey = "export.folder"
     private static let searchingStage = "Looking for your ring…"
 
     /// Size of the database and its write-ahead log on this iPhone.
@@ -243,6 +254,21 @@ final class RingStore {
         await refreshSnapshot()
         Haptics.success()
         Task { await backUpToCloud() }
+        Task { await updateExportFolder() }
+    }
+
+    /// Rewrites the export folder from the data on screen, when it's switched on.
+    func updateExportFolder() async {
+        guard keepsExportFolder, !isDemo, let data else { return }
+        let dbPath = Self.dbPath
+        let result = await Task.detached { Result { try ExportFolder.write(dbPath: dbPath, data: data) } }.value
+        switch result {
+        case .success(let url):
+            exportFolder = (url, .now)
+            exportFolderProblem = nil
+        case .failure(let error):
+            exportFolderProblem = "Couldn't write the folder: \(error.localizedDescription)"
+        }
     }
 
     /// Asks iOS for the next background sync, or withdraws the request when background sync is off.
