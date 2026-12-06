@@ -24,8 +24,9 @@ targets:
       - path: Sleepywear
     dependencies:
       - target: OuraCore
+      - target: SleepywearCore
       # Rust ring core (static lib) — link, don't embed. Built by scripts/build-core.sh.
-      - framework: Vendor/OuraCore.xcframework
+      - framework: Vendor/RingCore.xcframework
         embed: false
     entitlements:
       path: Sleepywear/Sleepywear.entitlements
@@ -49,19 +50,35 @@ targets:
         DEVELOPMENT_TEAM: ZUR2343J7S
         OTHER_LDFLAGS: [-lsqlite3]
 
-  # UniFFI-generated Swift bindings for the Rust core, kept in their own module so the
-  # generated file can stay in Swift 5 mode while the app builds with strict concurrency.
+  # UniFFI-generated Swift bindings for the Rust core. Each crate's file needs a module
+  # of its own (they declare the same helper types), and both stay in Swift 5 mode while
+  # the app builds with strict concurrency.
   OuraCore:
     type: library.static
     platform: iOS
     sources:
       - path: Vendor/Generated/oura_core.swift
     dependencies:
-      - framework: Vendor/OuraCore.xcframework
+      - framework: Vendor/RingCore.xcframework
         embed: false
     settings:
       base:
         PRODUCT_NAME: OuraCore
+        SWIFT_VERSION: "5.0"
+        SWIFT_STRICT_CONCURRENCY: minimal
+        SWIFT_SUPPRESS_WARNINGS: YES
+
+  SleepywearCore:
+    type: library.static
+    platform: iOS
+    sources:
+      - path: Vendor/Generated/sleepywear_core.swift
+    dependencies:
+      - framework: Vendor/RingCore.xcframework
+        embed: false
+    settings:
+      base:
+        PRODUCT_NAME: SleepywearCore
         SWIFT_VERSION: "5.0"
         SWIFT_STRICT_CONCURRENCY: minimal
         SWIFT_SUPPRESS_WARNINGS: YES

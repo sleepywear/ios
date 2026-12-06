@@ -1,6 +1,7 @@
 @preconcurrency import CoreBluetooth
 import Foundation
 import OuraCore
+import SleepywearCore
 
 enum RingLinkError: LocalizedError {
     case bluetoothUnavailable(String)
@@ -21,11 +22,11 @@ enum RingLinkError: LocalizedError {
 /// One Bluetooth connection to a ring: scan, connect, subscribe, then relay frames.
 ///
 /// The Rust core speaks the ring protocol; this only moves bytes. Outbound frames arrive
-/// through `BleWriter.write`, inbound notifications leave through `onFrame`. A link is
+/// through `write(data:)` (both cores' writer protocols), inbound notifications leave through `onFrame`. A link is
 /// single-use: make a new one for each operation.
 ///
 /// All mutable state is confined to `queue`, which is also the CoreBluetooth queue.
-final class RingLink: NSObject, BleWriter, @unchecked Sendable {
+final class RingLink: NSObject, BleWriter, RingWriter, @unchecked Sendable {
     private static let service = CBUUID(string: "98ED0001-A541-11E4-B6A0-0002A5D5C51B")
     private static let writeCharacteristic = CBUUID(string: "98ED0002-A541-11E4-B6A0-0002A5D5C51B")
     /// The Ring 5 charging case advertises an Oura-looking name but is not a ring.
@@ -73,7 +74,7 @@ final class RingLink: NSObject, BleWriter, @unchecked Sendable {
         queue.async { self.teardown() }
     }
 
-    // MARK: BleWriter
+    // MARK: BleWriter, RingWriter
 
     func write(data: Data) {
         queue.async {

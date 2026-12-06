@@ -16,7 +16,7 @@ Mono eyebrows, grouped cards, Liquid Glass chrome).
 - Sleep: night summary, stages when the ring reports them, vitals through the night, movement
 - Heart: latest reading, hourly range over 24 hours, nightly resting HR and HRV trends
 - Activity: estimated steps, energy, intensity through the day
-- Ring: battery history, what the ring is measuring
+- Ring: battery history, and a switch for each measurement the ring can run
 
 Not yet: week and month views, background sync, Apple Health export, tests, App Store icon polish.
 
@@ -25,8 +25,8 @@ Run with `-demo` (debug builds) to see every screen filled with synthetic data.
 ## Build
 
 ```sh
-brew install xcodegen
-scripts/build-core.sh        # Rust ring core → Vendor/ (needs open_health at ../../open_health, or OPEN_HEALTH_DIR)
+brew install xcodegen rustup
+scripts/build-core.sh        # Rust ring core → Vendor/ (cargo fetches the pinned upstream crates)
 xcodegen generate
 open Sleepywear.xcodeproj    # or: xcodebuild -scheme Sleepywear -destination 'id=<device>' build
 ```
@@ -35,10 +35,13 @@ open Sleepywear.xcodeproj    # or: xcodebuild -scheme Sleepywear -destination 'i
 
 ## Layout
 
+- `core/` — `sleepywear-core`, our Rust crate: measurement control, plus a re-export of
+  the upstream ring core so the app links one static library. `cargo test` runs its tests.
 - `Sleepywear/Design` — theme colours and shared components
 - `Sleepywear/Ring` — `RingLink` (CoreBluetooth transport), `RingStore` (pairing key and
-  operations), `RingKeychain`
-- `Sleepywear/Views` — onboarding, home, settings
+  operations), `RingKeychain`, `CloudBackup`
+- `Sleepywear/Data` — the summary models the screens draw
+- `Sleepywear/Views` — onboarding, the four tabs, settings
 - `scripts/build-core.sh` — builds the Rust core and its Swift bindings
 
 ## Licence

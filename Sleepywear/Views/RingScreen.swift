@@ -1,4 +1,5 @@
 import Charts
+import SleepywearCore
 import SwiftUI
 
 struct RingScreen: View {
@@ -17,26 +18,9 @@ struct RingScreen: View {
             .padding(.vertical, 4)
             if let device = store.data?.summary.device {
                 if let battery = device.batteryPct { batteryCard(battery, history: device.batteryHistory ?? []) }
-                if let features = device.measuring, !features.isEmpty {
-                    GroupedSection("MEASURING") {
-                        GroupedCard {
-                            ForEach(features) { feature in
-                                SettingsRow(feature.name) {
-                                    HStack(spacing: 6) {
-                                        StatusDot(color: feature.on ? Theme.green : Theme.text3)
-                                        RowValue(feature.on ? "On" : "Off")
-                                    }
-                                }
-                                .accessibilityElement(children: .combine)
-                            }
-                        }
-                    }
-                    .padding(.top, 12)
-                    Text("Worked out from what the ring has sent so far. A ring paired outside the Oura app starts with its measurements switched off.")
-                        .font(.caption).foregroundStyle(Theme.text3)
-                        .padding(.horizontal, 16)
-                }
             }
+            MeasurementsSection()
+                .padding(.top, 12)
             if let snapshot = store.snapshot, !snapshot.counts.isEmpty {
                 GroupedSection("ON THIS IPHONE") {
                     GroupedCard {
@@ -190,5 +174,93 @@ struct MainTabs: View {
         .environment(\.symbolVariants, .none)
         .tabBarMinimizeBehavior(.onScrollDown)
         .onChange(of: tab) { Haptics.tap() }
+    }
+}
+
+extension RingMeasurement {
+    var title: String {
+        switch self {
+        case .daytimeHeartRate: "Daytime heart rate"
+        case .bloodOxygen: "Blood oxygen"
+        case .realSteps: "Step counting"
+        case .exerciseHeartRate: "Workout heart rate"
+        case .cardioPpg: "Pulse waveform"
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .daytimeHeartRate: "Heart rate through the day"
+        case .bloodOxygen: "SpO2 while you sleep"
+        case .realSteps: "Counts steps on the ring, so they aren't estimated"
+        case .exerciseHeartRate: "Heart rate during workouts; turns step counting on"
+        case .cardioPpg: "Raw pulse signal, used for cardiovascular age"
+        }
+    }
+}
+
+/// What the ring measures in the background, with a switch for each. The states come from
+/// the ring itself, so they are only as fresh as the last time it was asked.
+struct MeasurementsSection: View {
+    @Environment(RingStore.self) private var store
+
+    var body: some View {
+        GroupedSection("MEASUREMENTS") {
+            if let statuses = store.measurements {
+                GroupedCard {
+                    ForEach(statuses, id: \.measurement) { status in
+                        row(status)
+                    }
+                }
+                HStack(spacing: 10) {
+                    if statuses.contains(where: { $0.state == .off }) {
+                        Button("Turn everything on") { Task { await store.enableAllMeasurements() } }
+                            .buttonStyle(GlassButtonStyle())
+                    }
+                    Button("Check the ring") { Task { await store.readMeasurements() } }
+                        .buttonStyle(GlassButtonStyle())
+                }
+                .disabled(store.isBusy)
+                .padding(.top, 4)
+            } else {
+                Text("A ring paired with sleepywear starts with most measurements switched off. Ask the ring what it's running, or turn everything on.")
+                    .font(.callout).foregroundStyle(Theme.text2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .cardStyle()
+                HStack(spacing: 10) {
+                    Button("Turn everything on") { Task { await store.enableAllMeasurements() } }
+                        .buttonStyle(GlassButtonStyle())
+                    Button("Check the ring") { Task { await store.readMeasurements() } }
+                        .buttonStyle(GlassButtonStyle())
+                }
+                .disabled(store.isBusy)
+                .padding(.top, 4)
+            }
+            Text("Changes are sent to the ring over Bluetooth, so keep it close. New data shows after the ring has measured and you've synced.")
+                .font(.caption).foregroundStyle(Theme.text3)
+                .padding(.horizontal, 16)
+        }
+    }
+
+    @ViewBuilder
+    private func row(_ status: MeasurementStatus) -> some View {
+        if status.state == .unavailable {
+            SettingsRow(status.measurement.title, subtitle: status.measurement.detail, height: 60) {
+                RowValue("Not on this ring")
+            }
+            .accessibilityElement(children: .combine)
+        } else {
+            Toggle(isOn: Binding(get: { status.state == .on },
+                                 set: { on in Task { await store.setMeasurement(status.measurement, on: on) } })) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(status.measurement.title).font(.callout).foregroundStyle(Theme.text1)
+                    Text(status.measurement.detail).font(.caption).foregroundStyle(Theme.text2)
+                }
+            }
+            .tint(Theme.green)
+            .disabled(store.isBusy)
+            .padding(.horizontal, 16)
+            .frame(minHeight: 60)
+        }
     }
 }

@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import OuraCore
+import SleepywearCore
 import UIKit
 
 // The UniFFI bindings predate strict concurrency. A session is internally synchronised
@@ -8,6 +9,10 @@ import UIKit
 extension RingSession: @retroactive @unchecked Sendable {}
 extension PairReport: @retroactive @unchecked Sendable {}
 extension SyncReport: @retroactive @unchecked Sendable {}
+extension MeasurementSession: @retroactive @unchecked Sendable {}
+extension MeasurementStatus: @retroactive @unchecked Sendable {}
+extension RingMeasurement: @retroactive @unchecked Sendable {}
+extension MeasurementState: @retroactive @unchecked Sendable {}
 
 /// What the local database knows about the ring, for the home screen.
 struct RingSnapshot: Sendable {
@@ -82,6 +87,10 @@ final class RingStore {
         case failed(String)
     }
     private(set) var cloud = CloudState.unknown
+    /// Each measurement's mode as the ring last reported it; nil until it has been asked.
+    private(set) var measurements: [MeasurementStatus]? = RingStore.savedMeasurements() {
+        didSet { Self.save(measurements) }
+    }
     /// A key minted moments ago that the user has not yet confirmed backing up.
     private(set) var unconfirmedKey: String?
 
@@ -123,6 +132,8 @@ final class RingStore {
         remember(serial: report.serial)
         unconfirmedKey = report.keyHex
         Haptics.success()
+        // A ring paired here starts with most measurements off; nothing else will turn them on.
+        await enableAllMeasurements()
     }
 
     /// Use a key that already exists (exported from another app or a desktop pairing).
@@ -153,6 +164,26 @@ final class RingStore {
         Task { await backUpToCloud() }
     }
 
+    // MARK: Measurements
+
+    /// Asks the ring which measurements are running.
+    func readMeasurements() async {
+        guard let keyHex else { return }
+        await withMeasurements("Reading measurements…") { try await $0.read(keyHex: keyHex) }
+    }
+
+    func setMeasurement(_ measurement: RingMeasurement, on: Bool) async {
+        guard let keyHex else { return }
+        await withMeasurements(on ? "Turning it on…" : "Turning it off…") {
+            try await $0.set(keyHex: keyHex, measurement: measurement, on: on)
+        }
+    }
+
+    func enableAllMeasurements() async {
+        guard let keyHex else { return }
+        await withMeasurements("Turning measurements on…") { try await $0.enableAll(keyHex: keyHex) }
+    }
+
     /// Wipes the ring. Only the ring whose serial this iPhone knows can be wiped.
     func factoryReset() async {
         guard let keyHex, let serial else {
@@ -176,6 +207,7 @@ final class RingStore {
         unconfirmedKey = nil
         serial = nil
         snapshot = nil
+        measurements = nil
         data = nil
         dataProblem = nil
         UserDefaults.standard.removeObject(forKey: Self.serialDefaultsKey)
@@ -191,11 +223,30 @@ final class RingStore {
     // MARK: Internals
 
     private func withRing<T: Sendable>(_ label: String, _ operation: @MainActor (RingSession) async throws -> T) async -> T? {
+        let link = RingLink()
+        let session = RingSession(writer: link)
+        return await connected(link, label: label, onFrame: { session.pushFrame(data: $0) },
+                               onDrop: { session.cancel(reason: $0) }) { try await operation(session) }
+    }
+
+    private func withMeasurements(_ label: String,
+                                  _ operation: @MainActor (MeasurementSession) async throws -> [MeasurementStatus]) async {
+        let link = RingLink()
+        let session = MeasurementSession(writer: link)
+        if let statuses = await connected(link, label: label, onFrame: { session.pushFrame(data: $0) }, onDrop: { _ in },
+                                          { try await operation(session) }) {
+            measurements = statuses
+        }
+    }
+
+    /// Connects, runs one operation over the link, and always disconnects afterwards.
+    private func connected<T: Sendable>(_ link: RingLink, label: String,
+                                        onFrame: @escaping @Sendable (Data) -> Void,
+                                        onDrop: @escaping @Sendable (String) -> Void,
+                                        _ operation: @MainActor () async throws -> T) async -> T? {
         guard !isBusy else { return nil }
         activity = .working("Looking for your ring…")
         UIApplication.shared.isIdleTimerDisabled = true
-        let link = RingLink()
-        let session = RingSession(writer: link)
         defer {
             link.disconnect()
             UIApplication.shared.isIdleTimerDisabled = false
@@ -203,11 +254,11 @@ final class RingStore {
         do {
             try await link.connect(
                 onStage: { [weak self] stage in Task { @MainActor in self?.activity = .working(stage) } },
-                onFrame: { session.pushFrame(data: $0) },
-                onDrop: { session.cancel(reason: $0) }
+                onFrame: onFrame,
+                onDrop: onDrop
             )
             activity = .working(label)
-            let value = try await operation(session)
+            let value = try await operation()
             activity = .idle
             return value
         } catch {
@@ -293,8 +344,29 @@ final class RingStore {
         case SyncError.Failed(let message): message
         case SyncError.Interrupted(let reason): reason
         case SyncError.Storage(_, _, _, let message, _, _): "Couldn't save ring data: \(message)"
+        case MeasurementError.Failed(let message): message
         default: error.localizedDescription
         }
+    }
+
+    // Last-known measurement states, so the Ring tab has something to show before the ring is asked again.
+    private static let measurementsDefaultsKey = "ring.measurements"
+    private static let measurementOrder: [RingMeasurement] = [.daytimeHeartRate, .bloodOxygen, .realSteps, .exerciseHeartRate, .cardioPpg]
+    private static let stateOrder: [MeasurementState] = [.off, .on, .unavailable]
+
+    private static func savedMeasurements() -> [MeasurementStatus]? {
+        guard let codes = UserDefaults.standard.array(forKey: measurementsDefaultsKey) as? [Int],
+              codes.count == measurementOrder.count, codes.allSatisfy(stateOrder.indices.contains) else { return nil }
+        return zip(measurementOrder, codes).map { MeasurementStatus(measurement: $0, state: stateOrder[$1]) }
+    }
+
+    private static func save(_ statuses: [MeasurementStatus]?) {
+        let codes = statuses.map { statuses in
+            measurementOrder.map { measurement in
+                stateOrder.firstIndex(of: statuses.first { $0.measurement == measurement }?.state ?? .unavailable) ?? 2
+            }
+        }
+        UserDefaults.standard.set(codes, forKey: measurementsDefaultsKey)
     }
 
     /// 32 hex characters, tolerating the spaces, colons and line breaks a copied key picks up.
