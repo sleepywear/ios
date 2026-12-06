@@ -174,34 +174,66 @@ struct BluetoothGlyph: Shape {
     }
 }
 
-/// Charge over the synced history, 0 to 100, breaking where the ring wasn't synced.
+/// Charge over the last day, drawn the way Settings › Battery draws it: a bar every 15 minutes, green,
+/// red at 20% and under. Between the ring's readings the level is interpolated, since charge moves
+/// smoothly; a strip under the bars marks where it was charging.
 struct BatteryChart: View {
     let points: [VitalPoint]
+
+    private static let step: TimeInterval = 15 * 60
 
     var body: some View {
         Canvas { context, size in
             guard let first = points.first, let last = points.last else { return }
-            let scale = TimeScale(domain: first.date...max(last.date, first.date.addingTimeInterval(60)), x0: 2, x1: size.width - 4)
-            let y = ValueScale(low: 0, high: 100, top: 1, bottom: 70)
-            context.horizontalLine(at: 0.5, from: 0, to: size.width, color: Theme.grid)
-            context.horizontalLine(at: 70.5, from: 0, to: size.width, color: Theme.grid)
-            context.draw(ChartText.axis("100"), at: CGPoint(x: size.width, y: 10), anchor: .trailing)
-            context.draw(ChartText.axis("0"), at: CGPoint(x: size.width, y: 62), anchor: .trailing)
-            context.hatchGaps(VitalPoint.gaps(points, in: first.date...last.date), scale: scale, top: 1, bottom: 70)
-            context.strokeRuns(VitalPoint.runs(points).map { $0.map { CGPoint(x: scale.x($0.date), y: y.y($0.value)) } },
-                               color: Theme.text1)
-            context.ringDot(at: CGPoint(x: scale.x(last.date), y: y.y(last.value)), color: Theme.text1, radius: 3.5, width: 1.8)
-            context.draw(ChartText.axis(NightlyTrendChart.dayLabel(first.date)), at: CGPoint(x: 0, y: 82), anchor: .leading)
-            context.draw(ChartText.axis(Calendar.current.isDateInToday(last.date) ? "TODAY" : NightlyTrendChart.dayLabel(last.date)),
-                         at: CGPoint(x: size.width, y: 82), anchor: .trailing)
+            let end = (last.date.timeIntervalSince1970 / Self.step).rounded(.up) * Self.step
+            let domain = Date(timeIntervalSince1970: end - 24 * 3600)...Date(timeIntervalSince1970: end)
+            let right = size.width - 34
+            let scale = TimeScale(domain: domain, x0: 0, x1: right)
+            let y = ValueScale(low: 0, high: 100, top: 6, bottom: 112)
+            for (value, label) in [(100.0, "100%"), (50, "50%"), (0, "0%")] {
+                context.horizontalLine(at: y.y(value) + 0.5, from: 0, to: right, color: Theme.grid)
+                context.draw(ChartText.axis(label), at: CGPoint(x: size.width, y: y.y(value)), anchor: .trailing)
+            }
+            for tick in scale.ticks(everyHours: 6) {
+                var line = Path()
+                line.move(to: CGPoint(x: scale.x(tick), y: y.top))
+                line.addLine(to: CGPoint(x: scale.x(tick), y: y.bottom))
+                context.stroke(line, with: .color(Theme.grid), style: StrokeStyle(lineWidth: 1, dash: [2, 3]))
+                context.draw(ChartText.axis(tick.formatted(.dateTime.hour())), at: CGPoint(x: scale.x(tick) + 3, y: 130), anchor: .leading)
+            }
+
+            let slots = Int(24 * 3600 / Self.step)
+            let slotWidth = right / CGFloat(slots)
+            let barWidth = max(1.5, slotWidth - 1.5)
+            var previous: Double?
+            for slot in 0..<slots {
+                let at = domain.lowerBound.addingTimeInterval((Double(slot) + 0.5) * Self.step)
+                guard at >= first.date.addingTimeInterval(-Self.step / 2), let level = level(at: min(at, last.date)) else { continue }
+                let x = CGFloat(slot) * slotWidth + (slotWidth - barWidth) / 2
+                let rect = CGRect(x: x, y: y.y(level), width: barWidth, height: max(1, y.bottom - y.y(level)))
+                context.fill(Path(roundedRect: rect, cornerRadius: min(barWidth / 2, 1.5), style: .continuous),
+                             with: .color(level <= 20 ? Theme.red : Theme.green))
+                if let previous, level > previous + 0.5 {
+                    context.fill(Path(CGRect(x: CGFloat(slot) * slotWidth, y: y.bottom + 4, width: slotWidth, height: 3)),
+                                 with: .color(Theme.green.opacity(0.6)))
+                }
+                previous = level
+            }
         }
-        .frame(height: 88)
+        .frame(height: 138)
         .accessibilityElement()
-        .accessibilityLabel("Battery level since \(first)")
+        .accessibilityLabel("Battery level, last 24 hours")
         .accessibilityValue("Now \(Int(points.last?.value ?? 0)) percent")
     }
 
-    private var first: String { points.first.map { $0.date.formatted(.dateTime.month(.wide).day()) } ?? "" }
+    /// The level at `date`, straight-line between the readings either side; nil before the first.
+    private func level(at date: Date) -> Double? {
+        guard let after = points.firstIndex(where: { $0.date >= date }) else { return points.last?.value }
+        guard after > 0 else { return points[after].date == date ? points[after].value : nil }
+        let (a, b) = (points[after - 1], points[after])
+        let fraction = date.timeIntervalSince(a.date) / max(b.date.timeIntervalSince(a.date), 1)
+        return a.value + (b.value - a.value) * fraction
+    }
 }
 
 /// The level as a battery outline that fills, the way the iPhone status bar draws it.
