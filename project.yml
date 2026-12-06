@@ -27,6 +27,11 @@ targets:
       # Rust ring core (static lib) — link, don't embed. Built by scripts/build-core.sh.
       - framework: Vendor/OuraCore.xcframework
         embed: false
+    entitlements:
+      path: Sleepywear/Sleepywear.entitlements
+      properties:
+        com.apple.developer.icloud-container-identifiers: [iCloud.com.jonathanng.sleepywear]
+        com.apple.developer.icloud-services: [CloudKit]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.jonathanng.sleepywear

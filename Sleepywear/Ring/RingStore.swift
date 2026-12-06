@@ -72,6 +72,16 @@ final class RingStore {
     private(set) var isLoadingData = false
     /// Why the data screens are empty when the database couldn't be read.
     private(set) var dataProblem: String?
+    /// Where the iCloud copy of the ring database stands.
+    enum CloudState: Equatable {
+        case unknown
+        case unavailable
+        case backingUp
+        case backedUp(Date)
+        case restoring
+        case failed(String)
+    }
+    private(set) var cloud = CloudState.unknown
     /// A key minted moments ago that the user has not yet confirmed backing up.
     private(set) var unconfirmedKey: String?
 
@@ -96,7 +106,10 @@ final class RingStore {
         if DemoData.enabled { keyHex = keyHex ?? String(repeating: "0", count: 32) }
         #endif
         serial = saved?.serial ?? UserDefaults.standard.string(forKey: Self.serialDefaultsKey)
-        Task { await refreshSnapshot() }
+        Task {
+            await restoreFromCloudIfNeeded()
+            await refreshSnapshot()
+        }
     }
 
     // MARK: Operations
@@ -137,6 +150,7 @@ final class RingStore {
         remember(serial: report.serial)
         await refreshSnapshot()
         Haptics.success()
+        Task { await backUpToCloud() }
     }
 
     /// Wipes the ring. Only the ring whose serial this iPhone knows can be wiped.
@@ -155,6 +169,9 @@ final class RingStore {
     /// The ring itself is untouched and stays locked to the old key.
     func forget() {
         RingKeychain.delete()
+        // A backup of a forgotten or wiped ring would restore a stale sync cursor later.
+        if let serial { Task { await CloudBackup.delete(serial: serial) } }
+        cloud = .unknown
         keyHex = nil
         unconfirmedKey = nil
         serial = nil
@@ -218,6 +235,33 @@ final class RingStore {
         UserDefaults.standard.set(serial, forKey: Self.serialDefaultsKey)
         // Keep the serial beside the key in iCloud Keychain, so another iPhone knows which ring it opens.
         if changed, let keyHex { RingKeychain.save(.init(keyHex: keyHex, serial: serial)) }
+    }
+
+    /// On a fresh install where iCloud Keychain already supplied the key, bring the history too.
+    private func restoreFromCloudIfNeeded() async {
+        guard isPaired, let serial, !FileManager.default.fileExists(atPath: Self.dbPath) else { return }
+        #if DEBUG
+        if DemoData.enabled { return }
+        #endif
+        guard await CloudBackup.isAvailable() else { cloud = .unavailable; return }
+        cloud = .restoring
+        do {
+            cloud = try await CloudBackup.restore(serial: serial, to: Self.dbPath).map(CloudState.backedUp) ?? .unknown
+        } catch {
+            cloud = .failed(error.localizedDescription)
+        }
+    }
+
+    private func backUpToCloud() async {
+        guard let serial, cloud != .backingUp else { return }
+        guard await CloudBackup.isAvailable() else { cloud = .unavailable; return }
+        cloud = .backingUp
+        do {
+            try await CloudBackup.upload(dbPath: Self.dbPath, serial: serial)
+            cloud = .backedUp(.now)
+        } catch {
+            cloud = .failed(error.localizedDescription)
+        }
     }
 
     private func refreshSnapshot() async {

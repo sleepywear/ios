@@ -47,6 +47,15 @@ struct SettingsSheet: View {
                                 .padding(.horizontal, 16)
                         }
                     }
+                    GroupedSection("ICLOUD") {
+                        GroupedCard {
+                            SettingsRow("Pairing key", icon: "key") { RowValue("iCloud Keychain") }
+                            SettingsRow("Ring data", icon: "icloud") { RowValue(cloudValue) }
+                        }
+                        Text("Your ring's history is copied to your private iCloud after each sync, so a new iPhone starts with it.")
+                            .font(.caption).foregroundStyle(Theme.text3)
+                            .padding(.horizontal, 16)
+                    }
                     GroupedSection("DANGER") {
                         GroupedCard {
                             Button { confirmingReset = true } label: {
@@ -101,6 +110,17 @@ struct SettingsSheet: View {
             }
         }
         .presentationBackground(Theme.background)
+    }
+
+    private var cloudValue: String {
+        switch store.cloud {
+        case .unknown: "Backs up after sync"
+        case .unavailable: "iCloud is off"
+        case .backingUp: "Backing up…"
+        case .restoring: "Restoring…"
+        case .backedUp(let date): "Backed up \(date.formatted(.relative(presentation: .named)))"
+        case .failed: "Couldn't back up"
+        }
     }
 
     private static let version: String = {
