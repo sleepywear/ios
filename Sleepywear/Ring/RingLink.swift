@@ -34,6 +34,14 @@ final class RingLink: NSObject, BleWriter, RingWriter, @unchecked Sendable {
     /// After the first ring is seen, keep listening this long so the strongest signal wins.
     private static let settle: TimeInterval = 0.8
 
+    /// The ring this iPhone last connected to. iOS won't run an open scan in the background,
+    /// but it will reconnect to a peripheral it already knows.
+    static var knownRing: UUID? {
+        get { UserDefaults.standard.string(forKey: "ring.peripheral").flatMap(UUID.init) }
+        set { UserDefaults.standard.set(newValue?.uuidString, forKey: "ring.peripheral") }
+    }
+
+    private let known: UUID?
     private let queue = DispatchQueue(label: "com.jonathanng.sleepywear.ble")
     private var central: CBCentralManager?
     private var peripheral: CBPeripheral?
@@ -45,6 +53,12 @@ final class RingLink: NSObject, BleWriter, RingWriter, @unchecked Sendable {
     private var onStage: (@Sendable (String) -> Void)?
     private var onFrame: (@Sendable (Data) -> Void)?
     private var onDrop: (@Sendable (String) -> Void)?
+
+    /// With `known`, connects straight to that ring instead of scanning for one.
+    init(known: UUID? = nil) {
+        self.known = known
+        super.init()
+    }
 
     /// Resolves once every notify characteristic is subscribed, so no early reply is missed.
     func connect(
@@ -148,6 +162,9 @@ extension RingLink: CBCentralManagerDelegate {
             if let held = central.retrieveConnectedPeripherals(withServices: [Self.service]).first {
                 return adopt(held, via: central)
             }
+            if let known, let ring = central.retrievePeripherals(withIdentifiers: [known]).first {
+                return adopt(ring, via: central)
+            }
             enter("looking for the ring", announce: "Looking for your ring…")
             // Unfiltered, with duplicates: a worn ring answers scan requests lazily, and its
             // name only travels in that scan response.
@@ -185,6 +202,7 @@ extension RingLink: CBCentralManagerDelegate {
     }
 
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
+        Self.knownRing = peripheral.identifier
         enter("reading the ring's services", announce: "Connecting…")
         peripheral.discoverServices([Self.service])
     }

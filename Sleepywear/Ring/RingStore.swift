@@ -1,3 +1,4 @@
+import BackgroundTasks
 import Foundation
 import Observation
 import OuraCore
@@ -113,6 +114,15 @@ final class RingStore {
             if backsUpToCloud { Task { await backUpToCloud() } }
         }
     }
+    /// Whether iOS may wake the app to sync while it isn't open. Off unless turned on: every
+    /// sync costs battery on both the iPhone and the ring.
+    var syncsInBackground = UserDefaults.standard.bool(forKey: RingStore.backgroundSyncDefaultsKey) {
+        didSet {
+            UserDefaults.standard.set(syncsInBackground, forKey: Self.backgroundSyncDefaultsKey)
+            scheduleBackgroundSync()
+        }
+    }
+    nonisolated static let backgroundSyncTask = "com.jonathanng.sleepywear.sync"
     /// True while the phone is still looking for the ring, the one stage that can be abandoned safely.
     private(set) var isSearching = false
     private var currentLink: RingLink?
@@ -134,6 +144,7 @@ final class RingStore {
     private static let pairedAtDefaultsKey = "ring.pairedAt"
     private static let syncStatsDefaultsKey = "ring.lastSyncStats"
     private static let backupDefaultsKey = "cloud.backupOn"
+    private static let backgroundSyncDefaultsKey = "sync.background"
     private static let searchingStage = "Looking for your ring…"
 
     /// Size of the database and its write-ahead log on this iPhone.
@@ -213,7 +224,7 @@ final class RingStore {
         Task { await refreshSnapshot() }
     }
 
-    func sync() async {
+    func sync(link: RingLink = RingLink()) async {
         if isDemo { return await demoSync() }
         guard let keyHex else { return }
         let relay = ProgressRelay { [weak self] stage, bytesLeft, events in
@@ -223,7 +234,7 @@ final class RingStore {
         let started = Date.now
         syncTotalBytes = nil
         defer { syncProgress = nil }
-        guard let report = await withRing("Authenticating…", {
+        guard let report = await withRing("Authenticating…", link: link, {
             try await $0.sync(dbPath: dbPath, keyHex: keyHex, progress: relay)
         }) else { return }
         remember(serial: report.serial)
@@ -232,6 +243,30 @@ final class RingStore {
         await refreshSnapshot()
         Haptics.success()
         Task { await backUpToCloud() }
+    }
+
+    /// Asks iOS for the next background sync, or withdraws the request when background sync is off.
+    /// iOS picks the actual time, and runs it less often the less the app is used.
+    func scheduleBackgroundSync() {
+        guard syncsInBackground, keyHex != nil, !isDemo else {
+            return BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.backgroundSyncTask)
+        }
+        let request = BGAppRefreshTaskRequest(identifier: Self.backgroundSyncTask)
+        request.earliestBeginDate = .now.addingTimeInterval(60 * 60)
+        try? BGTaskScheduler.shared.submit(request)
+    }
+
+    /// One sync while the app isn't open, straight to the ring last reached. Gives up quietly if the
+    /// ring isn't in range: a failure nobody watched shouldn't greet them when they open the app.
+    func backgroundSync() async {
+        scheduleBackgroundSync()
+        guard syncsInBackground, !isDemo, !isBusy, let ring = RingLink.knownRing else { return }
+        await withTaskCancellationHandler {
+            await sync(link: RingLink(known: ring))
+        } onCancel: {
+            Task { @MainActor in self.cancelSearch() }
+        }
+        dismissFailure()
     }
 
     // MARK: Measurements
@@ -295,6 +330,8 @@ final class RingStore {
         data = nil
         dataProblem = nil
         UserDefaults.standard.removeObject(forKey: Self.serialDefaultsKey)
+        RingLink.knownRing = nil
+        scheduleBackgroundSync()
         for suffix in ["", "-wal", "-shm"] {
             try? FileManager.default.removeItem(atPath: Self.dbPath + suffix)
         }
@@ -312,8 +349,8 @@ final class RingStore {
 
     // MARK: Internals
 
-    private func withRing<T: Sendable>(_ label: String, _ operation: @MainActor (RingSession) async throws -> T) async -> T? {
-        let link = RingLink()
+    private func withRing<T: Sendable>(_ label: String, link: RingLink = RingLink(),
+                                       _ operation: @MainActor (RingSession) async throws -> T) async -> T? {
         let session = RingSession(writer: link)
         return await connected(link, label: label, onFrame: { session.pushFrame(data: $0) },
                                onDrop: { session.cancel(reason: $0) }) { try await operation(session) }

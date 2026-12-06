@@ -53,6 +53,27 @@ struct SettingsSheet: View {
                             .dataCard()
                         }
                     }
+                    if !store.isDemo {
+                        section("SYNC") {
+                            VStack(alignment: .leading, spacing: 0) {
+                                Toggle(isOn: Binding(get: { store.syncsInBackground }, set: { store.syncsInBackground = $0 })) {
+                                    HStack {
+                                        Text("Sync in the background").font(.body).foregroundStyle(Theme.text1)
+                                        Spacer(minLength: 8)
+                                        Eyebrow(store.syncsInBackground ? "ON" : "OFF", color: Theme.text1).accessibilityHidden(true)
+                                    }
+                                }
+                                .tint(Theme.text1)
+                                .frame(minHeight: 52)
+                                Text("Lets iOS wake sleepywear a few times a day to read the ring, so your data is ready when you open it. Each sync keeps Bluetooth busy for up to a minute, which uses battery on this iPhone and, more noticeably, on the ring. Off, it syncs only when you open the app.")
+                                    .font(.footnote).foregroundStyle(Theme.text2)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .padding(.top, 6).padding(.bottom, 14)
+                            }
+                            .padding(.horizontal, 16)
+                            .cardSurface()
+                        }
+                    }
                     section("ICLOUD") {
                         VStack(alignment: .leading, spacing: 0) {
                             RowStack {

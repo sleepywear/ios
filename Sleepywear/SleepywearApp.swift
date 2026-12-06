@@ -12,6 +12,9 @@ struct SleepywearApp: App {
                 .environment(stageModels)
                 .tint(Theme.text1)
         }
+        .backgroundTask(.appRefresh(RingStore.backgroundSyncTask)) { [store] in
+            await store.backgroundSync()
+        }
     }
 }
 

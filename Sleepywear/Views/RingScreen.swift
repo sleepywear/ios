@@ -247,6 +247,7 @@ struct MainTabs: View {
         .onChange(of: tab) { Haptics.tap() }
         .onChange(of: scenePhase, initial: true) { _, phase in
             if phase == .active { Task { await syncIfStale() } }
+            if phase == .background { store.scheduleBackgroundSync() }
         }
     }
 
