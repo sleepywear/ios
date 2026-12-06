@@ -1,0 +1,12 @@
+{
+  "engines": {
+    "node": ">=24.22.1 <25"
+  },
+  "name": "@sleepywear/ios",
+  "private": true,
+  "devDependencies": {
+    "semantic-release": "^25.0.3",
+    "@semantic-release/commit-analyzer": "^13.0.1",
+    "conventional-changelog-conventionalcommits": "^9.1.0"
+  }
+}

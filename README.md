@@ -43,6 +43,8 @@ Review can see the app without an Oura ring. Suggested review note:
 
 ## Build
 
+Requires Xcode 26 and an iPhone on iOS 26 (the simulator works with sample data).
+
 ```sh
 brew install xcodegen rustup
 scripts/build-core.sh        # Rust ring core → Vendor/ (cargo fetches the pinned upstream crates)
@@ -68,5 +70,10 @@ open Sleepywear.xcodeproj    # or: xcodebuild -scheme Sleepywear -destination 'i
 
 ## Licence
 
-The app's source is AGPL-3.0 (see `LICENSE`). The ring core it links is third-party and
-MIT licensed; see `NOTICE.md`. Not affiliated with Oura.
+[AGPL-3.0](LICENSE). The app is free; build it yourself from this source.
+
+**App Store exception.** The copyright holder (Jonathan Ng) may also distribute compiled builds of sleepywear through Apple's App Store and TestFlight under Apple's terms, which the Free Software Foundation considers incompatible with the AGPL. This is permitted because the copyright holder grants it; it does not change the licence of the source, and it does not extend to anyone else's App Store builds. Contributors agree to the same grant for their changes — see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+The ring library the app links ([open-oura](https://github.com/sleepywear/open-oura) and [open-health](https://github.com/sleepywear/open-health), forks of Th0rgal's open_oura and open_health) is MIT licensed, the bundled IBM Plex Mono fonts are under the [SIL Open Font License 1.1](Sleepywear/Resources/Fonts/OFL.txt), and the bundled stage model's training data is ODC-By 1.0; see [NOTICE.md](NOTICE.md).
+
+sleepywear is an independent project, not affiliated with, endorsed by, or sponsored by Oura Health Oy. Oura is a trademark of Oura Health Oy, named only to identify compatible hardware.
