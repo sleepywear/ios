@@ -327,8 +327,9 @@ struct PulseSignal {
             let feet = peaks.enumerated().map { k, peak -> Int? in
                 let from = max(k > 0 ? peaks[k - 1] : 0, peak - Int(rate * 0.6))
                 guard let low = values[from..<peak].indices.min(by: { values[$0] < values[$1] }), low > from else { return nil }
-                guard let steep = (low..<peak).max(by: { values[$0 + 1] - values[$0] < values[$1 + 1] - values[$1] }) else { return low }
-                let slope = values[steep + 1] - values[steep]
+                func rise(_ i: Int) -> Double { values[i + 1] - values[i] }
+                guard let steep = (low..<peak).max(by: { rise($0) < rise($1) }) else { return low }
+                let slope: Double = rise(steep)
                 guard slope > 0 else { return low }
                 return max(low, steep - Int(((values[steep] - values[low]) / slope).rounded()))
             }
@@ -342,7 +343,7 @@ struct PulseSignal {
                 return beat.map { ($0 - low) / (high - low) }
             }
             guard shapes.count >= 3 else { return nil }
-            let lengths = shapes.map(\.count).sorted()
+            let lengths = shapes.map { (shape: [Double]) in shape.count }.sorted()
             let common = lengths[lengths.count / 4]
             self.shapes = shapes
             average = (0..<common).map { i in
