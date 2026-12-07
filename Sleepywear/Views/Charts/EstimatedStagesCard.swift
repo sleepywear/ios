@@ -18,13 +18,14 @@ struct EstimatedStagesCard: View {
                     Spacer(minLength: 8)
                     Menu {
                         Picker("Staged by", selection: $library.selectedID) {
-                            Text("Rules").tag(StageModelLibrary.rulesID)
+                            Label("Rules", systemImage: "function").tag(StageModelLibrary.rulesID)
                             ForEach(library.models) { model in
-                                Text("\(model.name) \(model.version)").tag(model.id)
+                                Label("\(model.name) \(model.version)", systemImage: model.symbol).tag(model.id)
                             }
                         }
                     } label: {
                         HStack(spacing: 6) {
+                            Image(systemName: library.selected?.symbol ?? "function").font(.system(size: 13))
                             Text(library.selected?.name ?? "Rules").font(.subheadline.weight(.semibold))
                             Image(systemName: "chevron.up.chevron.down").font(.system(size: 11, weight: .semibold))
                         }
