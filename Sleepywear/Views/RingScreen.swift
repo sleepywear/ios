@@ -28,6 +28,14 @@ struct RingScreen: View {
                 }
             }
             Spacer(minLength: 0)
+            if let battery = store.data?.summary.device?.batteryPct {
+                HStack(spacing: 6) {
+                    Text("\(Int(battery.rounded()))%").font(.mono(13, relativeTo: .footnote)).foregroundStyle(Theme.text1)
+                    BatteryGlyph(percent: battery)
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Battery \(Int(battery.rounded())) percent")
+            }
         }
         .dataCard()
         .accessibilityElement(children: .combine)
@@ -35,7 +43,8 @@ struct RingScreen: View {
 
     private var deviceStatus: String {
         switch store.activity {
-        case .working(let stage): return "CONNECTED · \(stage.trimmingCharacters(in: CharacterSet(charactersIn: "…")).uppercased())"
+        // The sync card below says what the sync is doing.
+        case .working: return "CONNECTED"
         case .failed: return "NOT CONNECTED · NEEDS ATTENTION"
         case .idle where store.isDemo:
             return "SAMPLE DATA · NO RING CONNECTED"
@@ -90,15 +99,10 @@ struct RingScreen: View {
         let points = history.compactMap { $0.count == 2 ? VitalPoint(date: Date(timeIntervalSince1970: $0[0]), value: $0[1]) : nil }
         return VStack(alignment: .leading, spacing: 0) {
             Eyebrow("BATTERY").accessibilityAddTraits(.isHeader)
-            HStack(alignment: .center, spacing: 10) {
-                Figure(Format.number(percent))
-                BatteryGlyph(percent: percent)
-            }
-            .padding(.top, 8)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Battery")
-            .accessibilityValue("\(Int(percent)) percent")
-            FigureNote("%").padding(.top, 4)
+            Figure("\(Format.number(percent))%")
+                .padding(.top, 8)
+                .accessibilityLabel("Battery")
+                .accessibilityValue("\(Int(percent)) percent")
             if points.count > 1 {
                 BatteryChart(points: points).padding(.top, 14)
             }
@@ -221,9 +225,26 @@ struct BatteryChart: View {
             }
         }
         .frame(height: 138)
+        .overlay(alignment: .bottomLeading) {
+            if charged {
+                HStack(spacing: 6) {
+                    Capsule().fill(Theme.green.opacity(0.6)).frame(width: 12, height: 3)
+                    ChartNote("CHARGING")
+                }
+                .offset(y: 20)
+            }
+        }
+        .padding(.bottom, charged ? 20 : 0)
         .accessibilityElement()
         .accessibilityLabel("Battery level, last 24 hours")
         .accessibilityValue("Now \(Int(points.last?.value ?? 0)) percent")
+    }
+
+    /// Whether the level rose anywhere in the window, which the strip under the bars marks.
+    private var charged: Bool {
+        guard let last = points.last else { return false }
+        let window = points.filter { $0.date >= last.date.addingTimeInterval(-24 * 3600) }
+        return zip(window, window.dropFirst()).contains { $1.value > $0.value + 0.5 }
     }
 
     /// The level at `date`, straight-line between the readings either side; nil before the first.

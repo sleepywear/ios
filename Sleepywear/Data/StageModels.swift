@@ -262,6 +262,9 @@ final class StageModelLibrary {
         let contract: StageFeatures.Contract
         let classifier: any SleepStageClassifying
 
+        /// SF Symbols has no Core ML glyph; `brain` stands in for it, braces for a portable JSON model.
+        var symbol: String { kind == "Core ML" ? "brain" : "curlybraces" }
+
         /// The model's stage for each 5-minute epoch of the night it could score.
         func stages(_ inputs: NightStagingInputs, night: Summary.Night) -> [(offset: TimeInterval, stage: SleepStage)] {
             Staging.modelStages(inputs, night: night, classifier: classifier, contract: contract)
