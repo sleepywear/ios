@@ -14,16 +14,27 @@ struct HeartScreen: View {
             } else {
                 if let latest { latestCard(latest.bpm, at: latest.date, lastHour: hours.last) }
                 if !hours.isEmpty { HeartDayCard(hours: hours, pairedAt: store.pairedAt) }
-                if let day = store.data?.day, !day.isEmpty { dayVitals(day) }
+                if let day = store.data?.day, !day.isEmpty { dayVitals(day, breath: nights.flatMap { $0.points(\.breath) }) }
                 PulseWaveCard(waves: store.data?.day.pulseWaves ?? [],
                               measuring: store.measurements?.first { $0.measurement == .cardioPpg }.map { $0.state == .on })
                 if nights.isEmpty {
                     trendsPending
                 } else {
-                    NightlyTrendCard(title: "RESTING HEART RATE · NIGHTLY", color: Theme.red, unit: "bpm",
-                                     slots: NightSlot.slots(nights, count: 14, value: \.rhr))
-                    NightlyTrendCard(title: "HRV · NIGHTLY", color: Theme.cool, unit: "ms",
-                                     slots: NightSlot.slots(nights, count: 14, value: \.hrvMs))
+                    // A trend of one or two dots says nothing; until there are three nights, show the last one through the night.
+                    if nights.filter({ $0.rhr != nil }).count < 3, let night = nights.first, night.points(\.hr).count > 1 {
+                        lastNight(night, lane: VitalLane(id: "hr", title: "HR", name: "Heart rate", unit: "bpm", color: Theme.red, points: night.points(\.hr)),
+                                  title: "RESTING HEART RATE", summary: night.rhr.map { "Resting heart rate, the night's lowest, was \(Format.number($0)) bpm." })
+                    } else {
+                        NightlyTrendCard(title: "RESTING HEART RATE · NIGHTLY", color: Theme.red, unit: "bpm",
+                                         slots: NightSlot.slots(nights, count: 14, value: \.rhr))
+                    }
+                    if nights.filter({ $0.hrvMs != nil }).count < 3, let night = nights.first, night.points(\.hrv).count > 1 {
+                        lastNight(night, lane: VitalLane(id: "hrv", title: "HRV", name: "Heart rate variability", unit: "ms", color: Theme.cool, points: night.points(\.hrv)),
+                                  title: "HRV", summary: night.hrvMs.map { "The night's HRV was \(Format.number($0)) ms." })
+                    } else {
+                        NightlyTrendCard(title: "HRV · NIGHTLY", color: Theme.cool, unit: "ms",
+                                         slots: NightSlot.slots(nights, count: 14, value: \.hrvMs))
+                    }
                 }
             }
         }
@@ -58,23 +69,31 @@ struct HeartScreen: View {
         .dataCard()
     }
 
-    /// Heart rate, HRV and movement across the last day, awake or asleep.
-    private func dayVitals(_ day: DayVitals) -> some View {
+    /// Heart rate, HRV and movement across the last day, awake or asleep; breathing from the nights in it.
+    private func dayVitals(_ day: DayVitals, breath: [VitalPoint]) -> some View {
+        let times = (day.heartRate + day.hrv + day.spo2 + day.movement).map(\.date)
+        let end = times.max() ?? .now
+        let start = max(times.min() ?? end, end.addingTimeInterval(-24 * 3600))
         let lanes = [
             VitalLane(id: "hr", title: "HR", name: "Heart rate", unit: "bpm", color: Theme.red, points: day.heartRate),
             VitalLane(id: "hrv", title: "HRV", name: "Heart rate variability", unit: "ms", color: Theme.cool, hatchesGaps: false, points: day.hrv),
             VitalLane(id: "spo2", title: "SpO2", name: "Blood oxygen", unit: "%", color: Theme.violet, hatchesGaps: false, points: day.spo2),
+            VitalLane(id: "breath", title: "Breath", name: "Breathing", unit: "br/min", color: Theme.green, decimals: 1, hatchesGaps: false,
+                      points: breath.filter { (start...end).contains($0.date) }.sorted { $0.date < $1.date }),
         ]
         .filter { $0.points.count > 1 }
-        let times = (day.heartRate + day.hrv + day.spo2 + day.movement).map(\.date)
-        let end = times.max() ?? .now
-        let start = max(times.min() ?? end, end.addingTimeInterval(-24 * 3600))
         let units = lanes.map(\.unit).joined(separator: " · ")
-        let hrvNote = " HRV and blood oxygen come in only while you're still, mostly asleep\(day.spo2.isEmpty ? "; blood oxygen also needs switching on under Ring › Measurements" : "")."
+        let hrvNote = " HRV, blood oxygen and breathing come in only while you're still, mostly asleep\(day.spo2.isEmpty ? "; blood oxygen also needs switching on under Ring › Measurements" : "")."
         return VitalsTimelineCard(
             title: "VITALS · LAST 24 HOURS", lanes: lanes, movement: day.movement,
             domain: start...max(end, start.addingTimeInterval(3600)),
             note: "\(units.isEmpty ? "" : "\(units). ")Hatched: no data from the ring.\(hrvNote) Skin temperature is measured while you sleep, so it's on the Sleep tab.")
+    }
+
+    /// One night's readings in place of a nightly trend that would be a lone dot.
+    private func lastNight(_ night: Summary.Night, lane: VitalLane, title: String, summary: String?) -> some View {
+        VitalsTimelineCard(title: "\(title) · LAST NIGHT", lanes: [lane], domain: night.start...night.end,
+                           note: "\(summary.map { "\($0) " } ?? "")The nightly trend starts after three nights.")
     }
 
     private var trendsPending: some View {
