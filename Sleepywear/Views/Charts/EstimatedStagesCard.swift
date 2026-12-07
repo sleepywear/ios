@@ -6,7 +6,6 @@ struct EstimatedStagesCard: View {
     let night: Summary.Night
     let inputs: NightStagingInputs
     @Environment(StageModelLibrary.self) private var library
-    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         @Bindable var library = library
@@ -14,14 +13,28 @@ struct EstimatedStagesCard: View {
         let estimate = estimate(library.selectedID)
         VStack(alignment: .leading, spacing: 10) {
             if !library.models.isEmpty {
-                HStack(spacing: 2) {
-                    option(StageModelLibrary.rulesID, title: "Rules", selection: $library.selectedID)
-                    ForEach(library.models) { model in option(model.id, title: model.name, selection: $library.selectedID) }
+                HStack(spacing: 8) {
+                    Eyebrow("STAGED BY")
+                    Spacer(minLength: 8)
+                    Menu {
+                        Picker("Staged by", selection: $library.selectedID) {
+                            Text("Rules").tag(StageModelLibrary.rulesID)
+                            ForEach(library.models) { model in
+                                Text("\(model.name) \(model.version)").tag(model.id)
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Text(library.selected?.name ?? "Rules").font(.subheadline.weight(.semibold))
+                            Image(systemName: "chevron.up.chevron.down").font(.system(size: 11, weight: .semibold))
+                        }
+                        .foregroundStyle(Theme.text1)
+                        .padding(.horizontal, 14).frame(minHeight: 36)
+                        .chromeSurface(Capsule(), interactive: false)
+                    }
+                    .sensoryFeedback(.selection, trigger: library.selectedID)
+                    .accessibilityLabel("Staged by \(library.selected?.name ?? "Rules"), choose a stager")
                 }
-                .padding(3)
-                .chromeSurface(Capsule(), interactive: false)
-                .accessibilityElement(children: .contain)
-                .accessibilityLabel("Staged by")
             }
             if estimate.segments.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
@@ -34,24 +47,6 @@ struct EstimatedStagesCard: View {
                 HypnogramCard(segments: estimate.segments, domain: domain, title: "ESTIMATED STAGES", badge: estimate.badge, note: estimate.note)
             }
         }
-    }
-
-    private func option(_ id: String, title: String, selection: Binding<String>) -> some View {
-        let selected = selection.wrappedValue == id
-        return Button {
-            Haptics.tap()
-            selection.wrappedValue = id
-        } label: {
-            Text(title)
-                .font(.footnote.weight(selected ? .semibold : .medium))
-                .foregroundStyle(selected ? Theme.text1 : Theme.text2)
-                .lineLimit(1)
-                .frame(maxWidth: .infinity, minHeight: 36)
-                .background(selected ? GlassFill.selected(scheme) : .clear, in: Capsule())
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private func estimate(_ id: String) -> (segments: [StageSegment], badge: String, note: String, empty: String) {
