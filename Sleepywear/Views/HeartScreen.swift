@@ -87,7 +87,7 @@ struct HeartScreen: View {
         return VitalsTimelineCard(
             title: "VITALS · LAST 24 HOURS", lanes: lanes, movement: day.movement,
             domain: start...max(end, start.addingTimeInterval(3600)),
-            note: "\(units.isEmpty ? "" : "\(units). ")Hatched: no data from the ring.\(hrvNote) Skin temperature is measured while you sleep, so it's on the Sleep tab.")
+            note: "\(units.isEmpty ? "" : "\(units). ")Hatched: no data from the ring.\(hrvNote) Movement is seconds moving per 15 minutes, finer when zoomed. Skin temperature is measured while you sleep, so it's on the Sleep tab.")
     }
 
     /// One night's readings in place of a nightly trend that would be a lone dot.
