@@ -27,7 +27,7 @@ struct VitalLane: Identifiable {
 struct VitalsTimelineCard: View {
     let title: String
     let lanes: [VitalLane]
-    /// Movement as bars in a last row, on the same axis.
+    /// Movement as a binned area in a last row, on the same axis.
     var movement: [VitalPoint] = []
     let domain: ClosedRange<Date>
     let note: String
@@ -123,18 +123,54 @@ struct VitalsTimelineCard: View {
             }
         }
         if !movement.isEmpty {
-            let high = max(movement.map(\.value).max() ?? 1, 1)
+            // One 30-second window per bar is a comb at this width, so sum the windows into bins
+            // and draw the day's shape as an area that stops where the ring had no readings.
+            let bin = Self.movementBin(for: scale.domain.upperBound.timeIntervalSince(scale.domain.lowerBound))
+            let runs = Self.movementRuns(movement, bin: bin)
+            let high = max(runs.joined().map(\.value).max() ?? 1, 1)
+            let y = ValueScale(low: 0, high: high, top: bottom - Self.movementHeight + 6, bottom: bottom)
             context.draw(ChartText.label("Move"), at: CGPoint(x: 0, y: lanesBottom + 26), anchor: .leading)
-            let barWidth = max(1.5, min(4, 1.7 * zoom.scale))
-            for point in movement where point.value > 0 {
-                let height = max(1, (Self.movementHeight - 6) * point.value / high)
-                let rect = CGRect(x: scale.x(point.date), y: bottom - height, width: barWidth, height: height)
-                plot.fill(Path(roundedRect: rect, cornerRadius: barWidth / 2), with: .color(Theme.amber))
+            var outlines: [[CGPoint]] = []
+            for run in runs {
+                guard let first = run.first, let last = run.last else { continue }
+                // Points sit mid-bin; carry each end out to its bin's edge so a lone bin still has width.
+                let outline = [CGPoint(x: scale.x(first.date.addingTimeInterval(-bin / 2)), y: y.y(first.value))]
+                    + run.map { CGPoint(x: scale.x($0.date), y: y.y($0.value)) }
+                    + [CGPoint(x: scale.x(last.date.addingTimeInterval(bin / 2)), y: y.y(last.value))]
+                var area = Path()
+                area.move(to: CGPoint(x: outline[0].x, y: bottom))
+                outline.forEach { area.addLine(to: $0) }
+                area.addLine(to: CGPoint(x: outline[outline.count - 1].x, y: bottom))
+                area.closeSubpath()
+                plot.fill(area, with: .color(Theme.amber.opacity(0.3)))
+                outlines.append(outline)
             }
+            plot.strokeRuns(outlines, color: Theme.amber, width: 1.5)
         }
         if let selected {
             context.verticalLine(at: scale.x(selected), from: 16, to: bottom, color: Theme.text2)
         }
+    }
+
+    /// About a 96th of the visible span, on a clock-friendly step: 15 minutes across a whole day,
+    /// down to a minute when zoomed in, where the ring's own windows show through again.
+    static func movementBin(for span: TimeInterval) -> TimeInterval {
+        [900, 600, 300, 120, 60].first { $0 <= span / 96 } ?? 60
+    }
+
+    /// Seconds of movement summed into clock-aligned bins, each dated at its middle, and split
+    /// wherever a bin has no readings at all, so the area never bridges a stretch the ring was off.
+    static func movementRuns(_ points: [VitalPoint], bin: TimeInterval) -> [[VitalPoint]] {
+        let sums = Dictionary(grouping: points) { ($0.date.timeIntervalSince1970 / bin).rounded(.down) }
+            .mapValues { $0.reduce(0) { $0 + $1.value } }
+        var runs: [[VitalPoint]] = []
+        var previous: Double?
+        for (index, seconds) in sums.sorted(by: { $0.key < $1.key }) {
+            if previous.map({ index - $0 > 1 }) ?? true { runs.append([]) }
+            runs[runs.count - 1].append(VitalPoint(date: Date(timeIntervalSince1970: (index + 0.5) * bin), value: seconds))
+            previous = index
+        }
+        return runs
     }
 }
 
