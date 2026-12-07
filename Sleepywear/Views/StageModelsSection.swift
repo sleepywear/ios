@@ -11,10 +11,10 @@ struct StageModelsSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             RowStack {
-                row(id: StageModelLibrary.rulesID, name: "Rules", detail: "Built in · open_health's signal staging",
+                row(id: StageModelLibrary.rulesID, name: "Rules", symbol: "function", detail: "Built in · open_health's signal staging",
                     agreement: total { inputs, night in inputs.rules.map { Staging.agreement(rules: $0, ring: night.stagesFull ?? []) } })
                 ForEach(library.models) { model in
-                    row(id: model.id, name: model.name,
+                    row(id: model.id, name: model.name, symbol: model.symbol,
                         detail: "\(model.isBundled ? "Bundled" : "Imported") · \(model.kind) \(model.version)\(model.trainedOn.map { " · \($0)" } ?? "")",
                         agreement: total { inputs, night in
                             Staging.agreement(model: model.stages(inputs, night: night), ring: night.stagesFull ?? [])
@@ -67,7 +67,7 @@ struct StageModelsSection: View {
         }
     }
 
-    private func row(id: String, name: String, detail: String, agreement: Staging.Agreement) -> some View {
+    private func row(id: String, name: String, symbol: String, detail: String, agreement: Staging.Agreement) -> some View {
         let selected = library.selectedID == id
         return Button {
             Haptics.tap()
@@ -78,7 +78,7 @@ struct StageModelsSection: View {
                     .font(.system(size: 18)).foregroundStyle(selected ? Theme.text1 : Theme.text3)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(name).font(.body).foregroundStyle(Theme.text1)
+                    Label(name, systemImage: symbol).font(.body).foregroundStyle(Theme.text1)
                     Text(detail).font(.footnote).foregroundStyle(Theme.text2).lineLimit(2)
                 }
                 Spacer(minLength: 8)
