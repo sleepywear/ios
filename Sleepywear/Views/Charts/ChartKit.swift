@@ -205,17 +205,54 @@ struct ChartZooming: ViewModifier {
                         if !zoom.isZoomed { zoom = ChartZoom() }
                     }
             )
-            .simultaneousGesture(
-                DragGesture(minimumDistance: 12)
-                    .onChanged { value in
-                        guard panEnabled, zoom.isZoomed, abs(value.translation.width) > abs(value.translation.height) else { return }
-                        let base = start ?? zoom
-                        if start == nil { start = zoom }
-                        zoom.center = base.clampedCenter - value.translation.width / max(plotWidth, 1) / base.scale
-                        zoom.center = zoom.clampedCenter
-                    }
-                    .onEnded { _ in start = nil }
-            )
+            .gesture(ChartPan(zoom: $zoom, plotWidth: plotWidth, enabled: panEnabled && zoom.isZoomed))
+    }
+}
+
+/// Drag sideways to pan a zoomed chart. A UIKit recognizer rather than a DragGesture so it can decline to begin:
+/// a SwiftUI drag inside the page's ScrollView claims vertical swipes too, and the page stops scrolling.
+private struct ChartPan: UIGestureRecognizerRepresentable {
+    @Binding var zoom: ChartZoom
+    let plotWidth: CGFloat
+    let enabled: Bool
+
+    @MainActor final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        var enabled = false
+        var start: ChartZoom?
+
+        func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+            guard enabled, let pan = recognizer as? UIPanGestureRecognizer else { return false }
+            let velocity = pan.velocity(in: pan.view)
+            return abs(velocity.x) > abs(velocity.y)
+        }
+
+        func gestureRecognizer(_ recognizer: UIGestureRecognizer,
+                               shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+    }
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+
+    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
+        let pan = UIPanGestureRecognizer()
+        pan.delegate = context.coordinator
+        return pan
+    }
+
+    func updateUIGestureRecognizer(_ recognizer: UIPanGestureRecognizer, context: Context) {
+        context.coordinator.enabled = enabled
+    }
+
+    func handleUIGestureRecognizerAction(_ recognizer: UIPanGestureRecognizer, context: Context) {
+        switch recognizer.state {
+        case .began:
+            context.coordinator.start = zoom
+        case .changed:
+            guard let base = context.coordinator.start, let translation = context.converter.localTranslation else { return }
+            zoom.center = base.clampedCenter - translation.x / max(plotWidth, 1) / base.scale
+            zoom.center = zoom.clampedCenter
+        default:
+            context.coordinator.start = nil
+        }
     }
 }
 
