@@ -20,6 +20,9 @@ struct HeartScreen: View {
                 if nights.isEmpty {
                     trendsPending
                 } else {
+                    if let night = nights.first {
+                        CrownsCard(title: "CROWNS · LAST NIGHT", crowns: [Crowns.hrv(night, in: nights), Crowns.restingHR(night, in: nights)])
+                    }
                     // A trend of one or two dots says nothing; until there are three nights, show the last one through the night.
                     if nights.filter({ $0.rhr != nil }).count < 3, let night = nights.first, night.points(\.hr).count > 1 {
                         lastNight(night, lane: VitalLane(id: "hr", title: "HR", name: "Heart rate", unit: "bpm", color: Theme.red, points: night.points(\.hr)),

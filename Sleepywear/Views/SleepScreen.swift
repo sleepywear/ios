@@ -141,6 +141,11 @@ struct NightView: View {
             if estimated.isEmpty { StagesMissingCard(night: night) }
             if let staging { EstimatedStagesCard(night: night, inputs: staging) }
         }
+        CrownsCard(title: "CROWNS", crowns: [
+            Crowns.sleep(night, in: nights, asleep: asleep),
+            Crowns.hrv(night, in: nights),
+            Crowns.restingHR(night, in: nights),
+        ])
         tiles(hasStages: hasStages, estimatedEfficiency: efficiency, baseline: baseline)
         let lanes = lanes(baseline: baseline)
         if !lanes.isEmpty {
@@ -148,6 +153,14 @@ struct NightView: View {
         }
         MovementCard(points: night.points(\.motion), domain: night.start...night.end)
         if hasStages, let staging { StagingCheckCard(night: night, inputs: staging) }
+    }
+
+    /// A night's time asleep: the ring's own, or scaled from the chosen estimate as the summary card does.
+    private func asleep(_ night: Summary.Night) -> Int? {
+        if let seconds = night.asleepSeconds { return seconds }
+        guard night.stageSegments.isEmpty, let staging = store.data?.staging[night.startUnix],
+              let efficiency = Staging.efficiency(Staging.estimate(staging, night: night, model: library.selected)) else { return nil }
+        return Int(Double(night.inBedSeconds) * efficiency / 100)
     }
 
     private func tiles(hasStages: Bool, estimatedEfficiency: Double?, baseline: Double?) -> some View {
