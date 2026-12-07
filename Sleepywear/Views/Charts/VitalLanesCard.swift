@@ -126,7 +126,13 @@ struct VitalsTimelineCard: View {
             // One 30-second window per bar is a comb at this width, so sum the windows into bins
             // and draw the day's shape as an area that stops where the ring had no readings.
             let bin = Self.movementBin(for: scale.domain.upperBound.timeIntervalSince(scale.domain.lowerBound))
-            let runs = Self.movementRuns(movement, bin: bin)
+            // The ring only reports windows with movement in them, so a quiet bin is still, not
+            // missing, wherever the other rows show the ring was on: the same runs they hatch between.
+            let worn = lanes.flatMap { VitalPoint.runs($0.points) }.compactMap { run -> ClosedRange<Date>? in
+                guard let first = run.first, let last = run.last else { return nil }
+                return first.date...last.date
+            }
+            let runs = Self.movementRuns(movement, worn: worn, bin: bin)
             let high = max(runs.joined().map(\.value).max() ?? 1, 1)
             let y = ValueScale(low: 0, high: high, top: bottom - Self.movementHeight + 6, bottom: bottom)
             context.draw(ChartText.label("Move"), at: CGPoint(x: 0, y: lanesBottom + 26), anchor: .leading)
@@ -158,11 +164,17 @@ struct VitalsTimelineCard: View {
         [900, 600, 300, 120, 60].first { $0 <= span / 96 } ?? 60
     }
 
-    /// Seconds of movement summed into clock-aligned bins, each dated at its middle, and split
-    /// wherever a bin has no readings at all, so the area never bridges a stretch the ring was off.
-    static func movementRuns(_ points: [VitalPoint], bin: TimeInterval) -> [[VitalPoint]] {
-        let sums = Dictionary(grouping: points) { ($0.date.timeIntervalSince1970 / bin).rounded(.down) }
+    /// Seconds of movement summed into clock-aligned bins, each dated at its middle. Bins inside a
+    /// `worn` stretch with no movement count as zero; the rest are split off, so the area never
+    /// bridges a stretch the ring was off.
+    static func movementRuns(_ points: [VitalPoint], worn: [ClosedRange<Date>], bin: TimeInterval) -> [[VitalPoint]] {
+        var sums = Dictionary(grouping: points) { ($0.date.timeIntervalSince1970 / bin).rounded(.down) }
             .mapValues { $0.reduce(0) { $0 + $1.value } }
+        for stretch in worn {
+            let first = (stretch.lowerBound.timeIntervalSince1970 / bin).rounded(.down)
+            let last = (stretch.upperBound.timeIntervalSince1970 / bin).rounded(.down)
+            for index in stride(from: first, through: last, by: 1) where sums[index] == nil { sums[index] = 0 }
+        }
         var runs: [[VitalPoint]] = []
         var previous: Double?
         for (index, seconds) in sums.sorted(by: { $0.key < $1.key }) {

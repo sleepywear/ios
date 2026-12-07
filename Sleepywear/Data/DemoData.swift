@@ -128,10 +128,9 @@ enum DemoData {
             heartRate: times.map { VitalPoint(date: Date(timeIntervalSince1970: $0), value: (asleep($0) ? 52 : 74) + noise(asleep($0) ? 3 : 10)) },
             hrv: times.filter(asleep).map { VitalPoint(date: Date(timeIntervalSince1970: $0), value: 58 + noise(12)) },
             spo2: times.filter(asleep).map { VitalPoint(date: Date(timeIntervalSince1970: $0), value: min(100, 96 + noise(1.5))) },
-            // Still windows report zero, as the ring's do, so only the charging hour reads as no data.
-            movement: times.map { unix in
-                VitalPoint(date: Date(timeIntervalSince1970: unix), value: Double.random(in: 0...1, using: &generator) < (asleep(unix) ? 0.08 : 0.4)
-                           ? Double.random(in: 2...30, using: &generator) : 0)
+            movement: times.compactMap { unix in
+                Double.random(in: 0...1, using: &generator) < (asleep(unix) ? 0.08 : 0.4)
+                    ? VitalPoint(date: Date(timeIntervalSince1970: unix), value: Double.random(in: 2...30, using: &generator)) : nil
             },
             // Four ten-second bursts overnight: a beat at ~54 bpm with its reflected wave, over slow drift.
             pulseWaves: (0..<4).map { burst in
