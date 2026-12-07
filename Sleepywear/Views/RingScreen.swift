@@ -12,6 +12,7 @@ struct RingScreen: View {
                 batteryCard(battery, history: device.batteryHistory ?? [])
             }
             MeasurementsSection()
+            RingDetailsCard()
             storedCard
         }
     }
