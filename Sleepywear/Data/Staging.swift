@@ -204,9 +204,46 @@ enum Staging {
     /// The model's stage for each 5-minute epoch it could score, keyed by offset from the night's start.
     static func modelStages(_ inputs: NightStagingInputs, night: Summary.Night, classifier: any SleepStageClassifying,
                             contract: StageFeatures.Contract) -> [(offset: TimeInterval, stage: SleepStage)] {
-        StageFeatures.rows(inputs, nightSeconds: night.endUnix - night.startUnix, contract: contract).compactMap { row in
-            (try? classifier.predict(row.values)).flatMap { stage(forClass: $0.classLabel) }.map { (row.offset, $0) }
+        let scored = StageFeatures.rows(inputs, nightSeconds: night.endUnix - night.startUnix, contract: contract).compactMap { row in
+            (try? classifier.predict(row.values)).map { (row.offset, $0) }
         }
+        return zip(scored, smoothed(scored.map(\.1))).compactMap { epoch, label in stage(forClass: label).map { (epoch.0, $0) } }
+    }
+
+    /// Sleep moves from one stage to the next in order: deep and REM are entered from light, almost never
+    /// straight from wake, and deep rarely gives way to REM. A model scores each 5 minutes on its own, so
+    /// its stages flicker; the most likely path through the night under these odds keeps what it's sure of
+    /// and settles what it isn't. Rows are from, columns to, in the model's class order.
+    static let transitions: [[Double]] = [
+        // wake    light   deep    REM
+        [0.40, 0.54, 0.018, 0.042],
+        [0.18, 0.40, 0.24, 0.18],
+        [0.12, 0.45, 0.40, 0.03],
+        [0.18, 0.39, 0.03, 0.40],
+    ]
+
+    /// The night usually begins awake or in light sleep.
+    static let firstEpoch: [Double] = [0.5, 0.4, 0.05, 0.05]
+
+    /// The most likely class for each epoch over the whole night (Viterbi), from the model's probabilities.
+    /// A model that gives no probabilities counts its label as certain.
+    static func smoothed(_ predictions: [StagePrediction]) -> [Int64] {
+        func log(_ value: Double) -> Double { Foundation.log(max(value, 1e-9)) }
+        let emissions = predictions.map { prediction in
+            (0..<4).map { log(prediction.probabilities.isEmpty ? (Int64($0) == prediction.classLabel ? 1 : 0)
+                                                               : prediction.probabilities[Int64($0)] ?? 0) }
+        }
+        guard let first = emissions.first else { return [] }
+        var score = (0..<4).map { log(firstEpoch[$0]) + first[$0] }
+        var back: [[Int]] = []
+        for emission in emissions.dropFirst() {
+            let from = (0..<4).map { to in (0..<4).max { score[$0] + log(transitions[$0][to]) < score[$1] + log(transitions[$1][to]) }! }
+            score = (0..<4).map { to in score[from[to]] + log(transitions[from[to]][to]) + emission[to] }
+            back.append(from)
+        }
+        var path = [(0..<4).max { score[$0] < score[$1] }!]
+        for from in back.reversed() { path.append(from[path.last!]) }
+        return path.reversed().map(Int64.init)
     }
 
     static func segments(_ epochs: [(offset: TimeInterval, stage: SleepStage)], from start: Date, length: TimeInterval) -> [StageSegment] {
