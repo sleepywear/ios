@@ -12,6 +12,7 @@ struct ActivityScreen: View {
             let day = days.first { Calendar.current.isDate($0.day, inSameDayAs: selected) }
             let isToday = Calendar.current.isDateInToday(selected)
             stepsCard(day?.totals.steps, on: selected, isToday: isToday, empty: days.isEmpty)
+            if !days.isEmpty { CrownsCard(title: "CROWN", crowns: [Crowns.steps(on: selected, days: days)]) }
             MetricGrid {
                 MetricTile(title: "ACTIVE ENERGY", color: Theme.green, value: Self.count(day?.totals.activeKcal), note: "kcal · estimate")
                 MetricTile(title: "TOTAL ENERGY", color: Theme.green, value: Self.count(day?.totals.totalKcal), note: "kcal · estimate")
