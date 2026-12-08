@@ -54,7 +54,7 @@ struct EstimatedStagesCard: View {
         if id != StageModelLibrary.rulesID, let model = library.selected {
             return (Staging.estimate(inputs, night: night, model: model),
                     "MODEL · ESTIMATE",
-                    "\(model.name) \(model.version), in 5-minute steps from the ring's heart rate and movement\(model.trainedOn.map { ". Trained on \($0)" } ?? ""). Experimental; gaps had no heartbeats. Not counted in the night's totals.",
+                    "\(model.name) \(model.version), in 5-minute steps from the ring's heart rate and movement, smoothed across the night\(model.trainedOn.map { ". Trained on \($0)" } ?? ""). Experimental; gaps had no heartbeats. Not counted in the night's totals.",
                     "Too few heartbeats this night for \(model.name) to stage it.")
         }
         return (Staging.estimate(inputs, night: night, model: nil),
