@@ -237,7 +237,8 @@ final class RingStore {
 
     func sync(link: RingLink = RingLink()) async {
         if isDemo { return await demoSync() }
-        guard let keyHex else { return }
+        // A second request while one runs must not reset the running sync's progress.
+        guard let keyHex, !isBusy else { return }
         let relay = ProgressRelay { [weak self] stage, bytesLeft, events in
             Task { @MainActor in self?.show(stage: stage, bytesLeft: bytesLeft, events: events) }
         }

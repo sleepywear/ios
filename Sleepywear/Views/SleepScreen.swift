@@ -144,7 +144,7 @@ struct NightView: View {
         .accessibilityHint("Opens crowns")
         // Scaled from the share asleep, since a model leaves epochs without heartbeats unstaged.
         NightSummaryCard(night: night, hasStages: hasStages,
-                         estimatedAsleep: efficiency.map { Int(Double(night.inBedSeconds) * $0 / 100) })
+                         estimatedAsleep: efficiency.map { Int((Double(night.inBedSeconds) * $0 / 100).rounded()) })
         if hasStages {
             HypnogramCard(segments: segments, domain: night.start...night.end)
         } else {
@@ -165,7 +165,7 @@ struct NightView: View {
         if let seconds = night.asleepSeconds { return seconds }
         guard night.stageSegments.isEmpty, let staging = store.data?.staging[night.startUnix],
               let efficiency = Staging.efficiency(Staging.estimate(staging, night: night, model: library.selected)) else { return nil }
-        return Int(Double(night.inBedSeconds) * efficiency / 100)
+        return Int((Double(night.inBedSeconds) * efficiency / 100).rounded())
     }
 
     private func tiles(hasStages: Bool, estimatedEfficiency: Double?, baseline: Double?) -> some View {

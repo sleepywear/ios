@@ -46,7 +46,7 @@ struct RingScreen: View {
         switch store.activity {
         // The sync card below says what the sync is doing; this only says whether the ring is reached yet.
         case .working(let stage):
-            return store.isSearching ? "LOOKING FOR THE RING" : stage.hasPrefix("Connecting") ? "CONNECTING" : "CONNECTED"
+            return stage.hasPrefix("Connecting") ? "CONNECTING" : store.isSearching ? "LOOKING FOR THE RING" : "CONNECTED"
         case .failed: return "NOT CONNECTED · NEEDS ATTENTION"
         case .idle where store.isDemo:
             return "SAMPLE DATA · NO RING CONNECTED"
@@ -393,7 +393,7 @@ struct MeasurementsSection: View {
             .allowsHitTesting(!store.isBusy)
             .padding(.top, 12)
             if store.isBusy {
-                FigureNote("Changes wait until the ring is free.").padding(.top, 8)
+                FigureNote("Switches work again once the ring is free.").padding(.top, 8)
             }
             Text("Changes are sent to the ring over Bluetooth, so keep it close. A measurement that is off leaves its tiles and chart rows blank.")
                 .font(.footnote).foregroundStyle(Theme.text2)

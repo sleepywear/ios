@@ -28,8 +28,8 @@ struct Usual {
     let spread: Double
     let nights: Int
 
-    /// Half a standard deviation either side, at least 1: the smallest change worth noting, so ordinary
-    /// night-to-night wobble stays inside it (Plews 2013; Buchheit 2014).
+    /// Half a standard deviation either side, at least 1: our own threshold, after the fraction of individual
+    /// variation HRV monitoring uses (Plews 2013; Buchheit 2014), so ordinary night-to-night wobble stays inside it.
     var range: ClosedRange<Double> {
         let half = max(spread / 2, 1)
         return (median - half)...(median + half)
@@ -58,9 +58,9 @@ enum Crowns {
         return Usual(median: VitalPoint.percentile(earlier, 0.5), spread: spread, nights: earlier.count)
     }
 
-    /// Earlier nights your usual rests on: those with both resting heart rate and HRV, up to 30.
+    /// Earlier nights your usual rests on: those in its 30-night window with both resting heart rate and HRV.
     static func nightsLearned(before night: Summary.Night, in nights: [Summary.Night]) -> Int {
-        min(nights.filter { $0.startUnix < night.startUnix && $0.rhr != nil && $0.hrvMs != nil }.count, baselineNights)
+        nights.filter { $0.startUnix < night.startUnix }.prefix(baselineNights).filter { $0.rhr != nil && $0.hrvMs != nil }.count
     }
 
     // MARK: Nights

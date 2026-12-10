@@ -60,7 +60,7 @@ struct MethodsView: View {
                sources: [.walch2019, .robbins2024]),
         Method(title: "SLEEP SCORE", text: SleepScore.method, sources: SleepScore.sources),
         Method(title: "CROWNS AGAINST YOUR USUAL",
-               text: "HRV and resting heart rate crowns compare the night with the median of up to 30 earlier nights, from 3. A crown is earned only past half a standard deviation from it (at least 1), the smallest change worth noting, so ordinary night-to-night wobble neither wins nor loses one. Provisional until 14 nights.",
+               text: "HRV and resting heart rate crowns compare the night with the median of up to 30 earlier nights, from 3. A crown is earned only past half a standard deviation from it (at least 1), so ordinary night-to-night wobble neither wins nor loses one. That threshold is our own choice, after the fraction of individual variation HRV monitoring uses; studies haven't shown which size of change matters. Provisional until 14 nights.",
                sources: [.plews2013, .buchheit2014]),
         Method(title: "TIME ASLEEP",
                text: "Charts mark 7 hours, the least adults should regularly sleep.",
