@@ -110,10 +110,9 @@ struct NightPager: View {
         .accessibilityLabel(title)
     }
 
-    /// `Fri, Dec 4 → Sat, Dec 5`
+    /// `Wed, Dec 9 · 5:24 AM → 11:39 AM`, dated by the morning you woke.
     static func span(_ night: Summary.Night) -> String {
-        let style = Date.FormatStyle.dateTime.weekday(.abbreviated).month(.abbreviated).day()
-        return "\(night.start.formatted(style)) → \(night.end.formatted(style))"
+        "\(night.end.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())) · \(Format.clock(night.start)) → \(Format.clock(night.end))"
     }
 }
 
@@ -132,20 +131,26 @@ struct NightView: View {
         let staging = store.data?.staging[night.startUnix]
         let estimated = hasStages ? [] : staging.map { Staging.estimate($0, night: night, model: library.selected) } ?? []
         let efficiency = Staging.efficiency(estimated)
+        let crowns = [Crowns.sleep(night, in: nights, asleep: asleep), Crowns.hrv(night, in: nights), Crowns.restingHR(night, in: nights)]
+        if let score = SleepScore.make(night, in: nights, asleep: asleep(night), estimated: night.asleepSeconds == nil) {
+            SleepScoreCard(score: score)
+        }
+        NavigationLink {
+            CrownsScreen(night: night, crowns: crowns, nights: nights)
+        } label: {
+            CrownsSummaryCard(crowns: crowns)
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Opens crowns")
         // Scaled from the share asleep, since a model leaves epochs without heartbeats unstaged.
         NightSummaryCard(night: night, hasStages: hasStages,
-                         estimatedAsleep: efficiency.map { Int(Double(night.inBedSeconds) * $0 / 100) })
+                         estimatedAsleep: efficiency.map { Int((Double(night.inBedSeconds) * $0 / 100).rounded()) })
         if hasStages {
             HypnogramCard(segments: segments, domain: night.start...night.end)
         } else {
             if estimated.isEmpty { StagesMissingCard(night: night) }
             if let staging { EstimatedStagesCard(night: night, inputs: staging) }
         }
-        CrownsCard(title: "CROWNS", crowns: [
-            Crowns.sleep(night, in: nights, asleep: asleep),
-            Crowns.hrv(night, in: nights),
-            Crowns.restingHR(night, in: nights),
-        ])
         tiles(hasStages: hasStages, estimatedEfficiency: efficiency, baseline: baseline)
         let lanes = lanes(baseline: baseline)
         if !lanes.isEmpty {
@@ -160,7 +165,7 @@ struct NightView: View {
         if let seconds = night.asleepSeconds { return seconds }
         guard night.stageSegments.isEmpty, let staging = store.data?.staging[night.startUnix],
               let efficiency = Staging.efficiency(Staging.estimate(staging, night: night, model: library.selected)) else { return nil }
-        return Int(Double(night.inBedSeconds) * efficiency / 100)
+        return Int((Double(night.inBedSeconds) * efficiency / 100).rounded())
     }
 
     private func tiles(hasStages: Bool, estimatedEfficiency: Double?, baseline: Double?) -> some View {
@@ -561,7 +566,7 @@ struct VitalDetailView: View {
                 .dataCard()
             }
             .padding(.horizontal, 16)
-            .padding(.bottom, 24)
+            .tabBarClearance()
         }
         .background(Theme.background)
         .navigationTitle(vital.name)

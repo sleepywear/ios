@@ -324,8 +324,9 @@ struct SwatchEyebrow: View {
 
 /// Outlined mono tag for figures that are inferred rather than measured.
 struct EstimateBadge: View {
+    var text = "ESTIMATE"
     var body: some View {
-        Text("ESTIMATE").font(.mono(10, relativeTo: .caption2)).tracking(0.8).foregroundStyle(Theme.text1)
+        Text(text).font(.mono(10, relativeTo: .caption2)).tracking(0.8).foregroundStyle(Theme.text1)
             .padding(.horizontal, 7).frame(minHeight: 16)
             .overlay(Capsule().stroke(Theme.text2, lineWidth: 1))
     }

@@ -22,6 +22,8 @@ each vital's detail screen. Citations and DOIs are in `Sleepywear/Data/Sources.s
 | Active minutes | 15-min buckets with mean MET ≥ 2.5 | Minutes at ≥ 3 MET | Piercy 2018 |
 | Body figures | Core default (30 y, M, 178 cm, 75 kg), no way to change | Settings › You writes the core's `profile.json` | — |
 | Restless stretches | Every 30-s window with ≥ 5 s motion | Two or more such windows in a row (our threshold, labelled as such) | Smith 2018 (no standard exists) |
+| Sleep score | Ring's own score, shown when the ring staged the night | sleepywear's: time asleep 40 × min(asleep / 7 h, 1), staying asleep 20 × share of time in bed asleep, resting HR and HRV 10 ± 5 per SD from your usual (0–20); stages left out; provisional under 14 nights | Watson 2015; Ohayon 2017; Plews 2013; Buchheit 2014 |
+| HRV and resting HR crowns | Beat the median of earlier nights | Clear median ± max(0.5 SD, 1) of up to 30 earlier nights (our threshold, labelled as such) | Plews 2013; Buchheit 2014 (fraction of individual variation; no evidence yet on which size matters) |
 | Pulse waveform | Raw minus a 1-s moving average, upside down, 150 Hz assumed | Zero-phase Butterworth 0.5–15 Hz; turned so the steeper slope rises; rate timed per burst; noisy bursts flagged by skewness | Wolling 2021; Goda 2024; Jerve 2024; Elgendi 2016 |
 
 Activity is recounted in Swift from `activity_information` (one MET a minute). Each event's
@@ -39,6 +41,11 @@ pure noise scored up to about 0.3 in our tests and a clean synthetic beat about 
 - Each row of a vitals timeline prints its range, and nightly trends label their highest and
   lowest nights, so values don't depend on scrubbing.
 - Time-asleep bars carry a 7-hour reference line (Watson 2015).
+- Estimated stage totals are spread over the whole stay in bed (each stage's share of staged
+  epochs × time in bed), the same scaling as estimated time asleep, so REM + light + deep adds
+  up to it. Epochs without heartbeats stay unstaged in the chart.
+- The battery card shows days left by straight-line extrapolation of the drain since the last
+  charge, once that run spans 3 hours and 2% or more; the header keeps the level.
 - Bars are rounded only at the data end; lines are 2 pt.
 - Notes give accuracy where it's known: stages (Svensson 2024; Robbins 2024), steps
   (Kristiansson 2023), heart rate and HRV (Dial 2025; Cao 2022).

@@ -237,7 +237,8 @@ final class RingStore {
 
     func sync(link: RingLink = RingLink()) async {
         if isDemo { return await demoSync() }
-        guard let keyHex else { return }
+        // A second request while one runs must not reset the running sync's progress.
+        guard let keyHex, !isBusy else { return }
         let relay = ProgressRelay { [weak self] stage, bytesLeft, events in
             Task { @MainActor in self?.show(stage: stage, bytesLeft: bytesLeft, events: events) }
         }
@@ -440,8 +441,8 @@ final class RingStore {
                 syncTotalBytes = total
                 syncProgress = 1 - Double(bytesLeft) / Double(total)
             }
-            let remaining = bytesLeft > 0 ? " · \(ByteCountFormatter.string(fromByteCount: Int64(bytesLeft), countStyle: .file)) left" : ""
-            activity = .working("Syncing · \(events.formatted()) events\(remaining)")
+            // Progress shows as a share; the count is in readings, the unit the rest of the app uses.
+            activity = .working("Syncing · \(events.formatted()) \(events == 1 ? "reading" : "readings")")
         }
     }
 

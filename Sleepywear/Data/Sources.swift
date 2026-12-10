@@ -11,7 +11,9 @@ enum Source: String, CaseIterable, Identifiable, Sendable {
     // Skin temperature
     case krauchi1999, maijala2019, smarr2020
     // Sleep
-    case svensson2024, robbins2024, watson2015, smith2018
+    case svensson2024, robbins2024, watson2015, smith2018, ohayon2017
+    // Your usual
+    case plews2013, buchheit2014
     // Activity
     case tudorLocke2020, piercy2018, byrne2005, frankenfield2005, schantz2022, kristiansson2023
     // Sleep stage models
@@ -42,6 +44,9 @@ enum Source: String, CaseIterable, Identifiable, Sendable {
         case .robbins2024: "Robbins R et al. Sensors 2024;24(20):6532."
         case .watson2015: "Watson NF et al. J Clin Sleep Med 2015;11(6):591–592."
         case .smith2018: "Smith MT et al. J Clin Sleep Med 2018;14(7):1231–1237."
+        case .ohayon2017: "Ohayon M, Wickwire EM, Hirshkowitz M, et al. Sleep Health 2017;3(1):6–19."
+        case .plews2013: "Plews DJ, Laursen PB, Stanley J, Kilding AE, Buchheit M. Sports Med 2013;43(9):773–781."
+        case .buchheit2014: "Buchheit M. Front Physiol 2014;5:73."
         case .tudorLocke2020: "Tudor-Locke C et al. Int J Behav Nutr Phys Act 2020;17:137."
         case .piercy2018: "Piercy KL et al. JAMA 2018;320(19):2020–2028."
         case .byrne2005: "Byrne NM et al. J Appl Physiol 2005;99(3):1112–1119."
@@ -77,6 +82,9 @@ enum Source: String, CaseIterable, Identifiable, Sendable {
         case .robbins2024: "10.3390/s24206532"
         case .watson2015: "10.5664/jcsm.4758"
         case .smith2018: "10.5664/jcsm.7230"
+        case .ohayon2017: "10.1016/j.sleh.2016.11.006"
+        case .plews2013: "10.1007/s40279-013-0071-8"
+        case .buchheit2014: "10.3389/fphys.2014.00073"
         case .tudorLocke2020: "10.1186/s12966-020-01045-z"
         case .piercy2018: "10.1001/jama.2018.14854"
         case .byrne2005: "10.1152/japplphysiol.00023.2004"
