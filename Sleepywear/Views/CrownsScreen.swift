@@ -73,7 +73,7 @@ struct CrownsScreen: View {
                 bests(days: days)
             }
             .padding(.horizontal, 16)
-            .padding(.bottom, 24)
+            .tabBarClearance()
         }
         .background(Theme.background)
         .navigationTitle("Crowns")

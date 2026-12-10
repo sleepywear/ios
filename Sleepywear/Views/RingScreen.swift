@@ -44,8 +44,9 @@ struct RingScreen: View {
 
     private var deviceStatus: String {
         switch store.activity {
-        // The sync card below says what the sync is doing.
-        case .working: return "CONNECTED"
+        // The sync card below says what the sync is doing; this only says whether the ring is reached yet.
+        case .working(let stage):
+            return store.isSearching ? "LOOKING FOR THE RING" : stage.hasPrefix("Connecting") ? "CONNECTING" : "CONNECTED"
         case .failed: return "NOT CONNECTED · NEEDS ATTENTION"
         case .idle where store.isDemo:
             return "SAMPLE DATA · NO RING CONNECTED"
@@ -67,14 +68,15 @@ struct RingScreen: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 6)
             }
-            Button {
-                Task { await store.sync() }
-            } label: {
-                BusyLabel(title: "Sync now", busyTitle: "Syncing…", isBusy: store.isBusy)
+            if store.isBusy {
+                MeterBar(value: store.syncProgress ?? 0, color: Theme.text1, height: 3)
+                    .animation(.smooth, value: store.syncProgress)
+                    .padding(.top, 14)
+            } else {
+                Button("Sync now") { Task { await store.sync() } }
+                    .buttonStyle(PrimaryButtonStyle())
+                    .padding(.top, 14)
             }
-            .buttonStyle(PrimaryButtonStyle())
-            .disabled(store.isBusy)
-            .padding(.top, 14)
             Text("sleepywear syncs when you open it. Pull down on any tab to sync again.")
                 .font(.footnote).foregroundStyle(Theme.text2)
                 .fixedSize(horizontal: false, vertical: true)
@@ -100,10 +102,13 @@ struct RingScreen: View {
         let points = history.compactMap { $0.count == 2 ? VitalPoint(date: Date(timeIntervalSince1970: $0[0]), value: $0[1]) : nil }
         return VStack(alignment: .leading, spacing: 0) {
             Eyebrow("BATTERY").accessibilityAddTraits(.isHeader)
-            Figure("\(Format.number(percent))%")
-                .padding(.top, 8)
-                .accessibilityLabel("Battery")
-                .accessibilityValue("\(Int(percent)) percent")
+            let days = BatteryChart.daysLeft(points)
+            VStack(alignment: .leading, spacing: 4) {
+                Figure(days.map { $0 < 1 ? "<1 day" : "~\(Int($0.rounded())) \(Int($0.rounded()) == 1 ? "day" : "days")" } ?? "\(Format.number(percent))%")
+                FigureNote(days == nil ? "charge · days left once it has drained a few hours" : "left at the rate it's been draining · \(Format.number(percent))% now")
+            }
+            .padding(.top, 8)
+            .accessibilityElement(children: .combine)
             if points.count > 1 {
                 BatteryChart(points: points).padding(.top, 14)
             }
@@ -241,6 +246,17 @@ struct BatteryChart: View {
         .accessibilityValue("Now \(Int(points.last?.value ?? 0)) percent")
     }
 
+    /// Days until empty at the drain since the last charge, once it spans 3 hours and 2% or more.
+    static func daysLeft(_ points: [VitalPoint]) -> Double? {
+        guard let last = points.last else { return nil }
+        let charged = points.indices.dropFirst().last { points[$0].value > points[$0 - 1].value + 0.5 }
+        let first = points[charged ?? 0]
+        let hours = last.date.timeIntervalSince(first.date) / 3600
+        let drop = first.value - last.value
+        guard hours >= 3, drop >= 2 else { return nil }
+        return last.value / (drop / hours) / 24
+    }
+
     /// Whether the level rose anywhere in the window, which the strip under the bars marks.
     private var charged: Bool {
         guard let last = points.last else { return false }
@@ -338,7 +354,7 @@ extension RingMeasurement {
         switch self {
         case .daytimeHeartRate: "Heart rate through the day"
         case .bloodOxygen: "SpO2 while you sleep"
-        case .realSteps: "Counts steps on the ring, so they aren't estimated"
+        case .realSteps: "Counts steps on the ring. sleepywear doesn't read its count yet, so Activity still estimates steps"
         case .exerciseHeartRate: "Heart rate during workouts; turns step counting on"
         case .cardioPpg: "Raw pulse signal, used for cardiovascular age"
         }
@@ -374,8 +390,11 @@ struct MeasurementsSection: View {
                 Button("Check the ring") { Task { await store.readMeasurements() } }
                     .buttonStyle(GlassButtonStyle(height: 44, font: .subheadline.weight(.medium)))
             }
-            .disabled(store.isBusy)
+            .allowsHitTesting(!store.isBusy)
             .padding(.top, 12)
+            if store.isBusy {
+                FigureNote("Changes wait until the ring is free.").padding(.top, 8)
+            }
             Text("Changes are sent to the ring over Bluetooth, so keep it close. A measurement that is off leaves its tiles and chart rows blank.")
                 .font(.footnote).foregroundStyle(Theme.text2)
                 .fixedSize(horizontal: false, vertical: true)
@@ -410,7 +429,7 @@ struct MeasurementsSection: View {
                 }
             }
             .tint(Theme.text1)
-            .disabled(store.isBusy)
+            .allowsHitTesting(!store.isBusy)
             .frame(minHeight: 52)
             .padding(.vertical, 4)
         }

@@ -566,7 +566,7 @@ struct VitalDetailView: View {
                 .dataCard()
             }
             .padding(.horizontal, 16)
-            .padding(.bottom, 24)
+            .tabBarClearance()
         }
         .background(Theme.background)
         .navigationTitle(vital.name)

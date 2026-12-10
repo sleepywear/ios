@@ -186,7 +186,7 @@ enum Staging {
         let staged = segments.reduce(0) { $0 + $1.end.timeIntervalSince($1.start) }
         guard staged > 0 else { return nil }
         let asleep = segments.filter { $0.stage != .wake }.reduce(0) { $0 + $1.end.timeIntervalSince($1.start) }
-        return (asleep / staged * 100).rounded()
+        return asleep / staged * 100
     }
 
 

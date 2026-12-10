@@ -41,6 +41,11 @@ pure noise scored up to about 0.3 in our tests and a clean synthetic beat about 
 - Each row of a vitals timeline prints its range, and nightly trends label their highest and
   lowest nights, so values don't depend on scrubbing.
 - Time-asleep bars carry a 7-hour reference line (Watson 2015).
+- Estimated stage totals are spread over the whole stay in bed (each stage's share of staged
+  epochs × time in bed), the same scaling as estimated time asleep, so REM + light + deep adds
+  up to it. Epochs without heartbeats stay unstaged in the chart.
+- The battery card shows days left by straight-line extrapolation of the drain since the last
+  charge, once that run spans 3 hours and 2% or more; the header keeps the level.
 - Bars are rounded only at the data end; lines are 2 pt.
 - Notes give accuracy where it's known: stages (Svensson 2024; Robbins 2024), steps
   (Kristiansson 2023), heart rate and HRV (Dial 2025; Cao 2022).

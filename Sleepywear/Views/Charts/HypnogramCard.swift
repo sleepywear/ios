@@ -70,6 +70,12 @@ struct HypnogramCard: View {
     var title = "STAGES"
     /// Shown on the right of the title, e.g. "ESTIMATE".
     var badge: String?
+    /// For estimated stages, which leave epochs without heartbeats unstaged: spread each stage's share over the
+    /// whole stay in bed, as time asleep is, so the totals add up to it.
+    var scaledTo: TimeInterval?
+    /// A longer explanation behind an ⓘ beside the title, keeping the card short.
+    var info: String?
+    @State private var showingInfo = false
     var note = "The ring's estimate, in 30-second steps. It matches a sleep lab on about 4 of every 5 steps and on asleep vs awake about 9 of 10; brief wakes are the least reliable (Svensson 2024; Robbins 2024)."
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var zoom = ChartZoom()
@@ -80,8 +86,10 @@ struct HypnogramCard: View {
     private static var plotBottom: CGFloat { barHeight + 3 * laneGap + 4 }
 
     private var totals: [(stage: SleepStage, seconds: Int)] {
-        SleepStage.display.map { stage in
-            (stage, Int(segments.filter { $0.stage == stage }.reduce(0) { $0 + $1.end.timeIntervalSince($1.start) }))
+        let staged = segments.reduce(0) { $0 + $1.end.timeIntervalSince($1.start) }
+        let factor = scaledTo.map { staged > 0 ? $0 / staged : 1 } ?? 1
+        return SleepStage.display.map { stage in
+            (stage, Int((segments.filter { $0.stage == stage }.reduce(0) { $0 + $1.end.timeIntervalSince($1.start) } * factor).rounded()))
         }
     }
 
@@ -94,6 +102,15 @@ struct HypnogramCard: View {
                     ZoomResetButton(zoom: $zoom)
                 } else if let badge {
                     Eyebrow(badge, color: Theme.text1)
+                }
+                if let info {
+                    Button { showingInfo = true } label: {
+                        Image(systemName: "info.circle").font(.system(size: 16)).foregroundStyle(Theme.text2)
+                            .frame(width: 32, height: 32).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("How these stages are estimated")
+                    .sheet(isPresented: $showingInfo) { InfoSheet(title: "How it's estimated", text: info) }
                 }
             }
             .frame(minHeight: 28)
@@ -215,5 +232,33 @@ struct NightSummaryCard: View {
             }
         }
         .dataCard()
+    }
+}
+
+/// A short explanation in a half-height sheet, for detail that would crowd its card.
+struct InfoSheet: View {
+    let title: String
+    let text: String
+    var sources: [Source] = []
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text(text).font(.subheadline).foregroundStyle(Theme.text1)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if !sources.isEmpty { SourceList(sources: sources) }
+                }
+                .padding(16)
+            }
+            .background(Theme.background)
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            }
+        }
+        .presentationDetents([.medium, .large])
     }
 }

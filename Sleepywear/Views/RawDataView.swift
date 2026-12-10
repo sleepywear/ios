@@ -30,7 +30,7 @@ struct RawDataView: View {
                 }
             }
             .padding(.horizontal, 16)
-            .padding(.bottom, 24)
+            .tabBarClearance()
         }
         .background(Theme.background)
         .navigationTitle("Raw data")
@@ -195,7 +195,7 @@ struct RawEventsView: View {
                 }
             }
             .padding(.horizontal, 16)
-            .padding(.bottom, 24)
+            .tabBarClearance()
         }
         .background(Theme.background)
         .navigationTitle(name)

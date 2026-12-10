@@ -440,8 +440,8 @@ final class RingStore {
                 syncTotalBytes = total
                 syncProgress = 1 - Double(bytesLeft) / Double(total)
             }
-            let remaining = bytesLeft > 0 ? " · \(ByteCountFormatter.string(fromByteCount: Int64(bytesLeft), countStyle: .file)) left" : ""
-            activity = .working("Syncing · \(events.formatted()) events\(remaining)")
+            // Progress shows as a share; the count is in readings, the unit the rest of the app uses.
+            activity = .working("Syncing · \(events.formatted()) \(events == 1 ? "reading" : "readings")")
         }
     }
 

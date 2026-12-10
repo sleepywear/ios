@@ -5,6 +5,11 @@ extension EnvironmentValues {
     @Entry var selectTab: (String) -> Void = { _ in }
 }
 
+extension View {
+    /// Room under a tab's last card, so the tab bar, floating or minimised, never covers it.
+    func tabBarClearance() -> some View { padding(.bottom, 96) }
+}
+
 /// The scaffold every data tab shares: large title, sync status, pull to sync, and the load states.
 struct DataScreen<Content: View>: View {
     let title: String
@@ -31,7 +36,7 @@ struct DataScreen<Content: View>: View {
                     }
                 }
                 .padding(.horizontal, 16)
-                .padding(.bottom, 24)
+                .tabBarClearance()
             }
             #if DEBUG
             .defaultScrollAnchor(UserDefaults.standard.bool(forKey: "scrollBottom") ? .bottom : .top)

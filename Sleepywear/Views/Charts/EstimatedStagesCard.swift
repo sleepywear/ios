@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Stages for a night the ring didn't stage, by the built-in rules or the chosen model, switchable here.
-/// Kept out of the night's totals and score: those stay the ring's own.
+/// Its share asleep gives the night's time asleep; the score leaves the stages themselves out.
 struct EstimatedStagesCard: View {
     let night: Summary.Night
     let inputs: NightStagingInputs
@@ -45,7 +45,9 @@ struct EstimatedStagesCard: View {
                 }
                 .dataCard()
             } else {
-                HypnogramCard(segments: estimate.segments, domain: domain, title: "ESTIMATED STAGES", badge: estimate.badge, note: estimate.note)
+                HypnogramCard(segments: estimate.segments, domain: domain, title: "ESTIMATED STAGES", badge: estimate.badge,
+                              scaledTo: Double(night.inBedSeconds), info: estimate.note,
+                              note: "An estimate, not the ring's staging. Gaps had no heartbeats; totals are spread over your time in bed.")
             }
         }
     }
@@ -54,12 +56,12 @@ struct EstimatedStagesCard: View {
         if id != StageModelLibrary.rulesID, let model = library.selected {
             return (Staging.estimate(inputs, night: night, model: model),
                     "MODEL · ESTIMATE",
-                    "\(model.name) \(model.version), in 5-minute steps from the ring's heart rate and movement, smoothed across the night\(model.trainedOn.map { ". Trained on \($0)" } ?? ""). Experimental; gaps had no heartbeats. Not counted in the night's totals.",
+                    "\(model.name) \(model.version), in 5-minute steps from the ring's heart rate and movement, smoothed across the night\(model.trainedOn.map { ". Trained on \($0)" } ?? ""). Experimental; gaps had no heartbeats.",
                     "Too few heartbeats this night for \(model.name) to stage it.")
         }
         return (Staging.estimate(inputs, night: night, model: nil),
                 "RULES · ESTIMATE",
-                "Rules over the ring's heart rate, HRV and movement, in 30-second steps (open_health's signal staging). A rough guide, not the ring's staging; not counted in the night's totals.",
+                "Rules over the ring's heart rate, HRV and movement, in 30-second steps (open_health's signal staging). A rough guide, not the ring's staging.",
                 "The night is too short, or has too little heart rate, for the rules to stage it.")
     }
 }
