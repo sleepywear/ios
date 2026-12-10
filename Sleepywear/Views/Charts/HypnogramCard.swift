@@ -178,7 +178,7 @@ struct StagesMissingCard: View {
     }
 }
 
-/// The night's headline: time asleep (or in bed), the hours kept, and the ring's score beside them.
+/// The night's headline: time asleep (or in bed) and the hours kept.
 struct NightSummaryCard: View {
     let night: Summary.Night
     let hasStages: Bool
@@ -204,12 +204,7 @@ struct NightSummaryCard: View {
             }
             .accessibilityElement(children: .combine)
             Spacer(minLength: 0)
-            if hasStages, let score = night.sleepScore?.score {
-                VStack(spacing: 6) {
-                    ScoreRing(score: score)
-                    Eyebrow("SCORE").accessibilityHidden(true)
-                }
-            } else if !hasStages {
+            if !hasStages {
                 VStack(alignment: typeSize.isAccessibilitySize ? .leading : .trailing, spacing: 3) {
                     Eyebrow("TIME ASLEEP")
                     Text(estimatedAsleep.map(Format.duration) ?? "—").font(.mono(17, relativeTo: .body)).foregroundStyle(Theme.text1)

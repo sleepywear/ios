@@ -13,8 +13,30 @@ struct Crown: Identifiable {
     /// earned it yet carries the run up to yesterday, so the streak shows while it can still be kept.
     let streak: Int
     let streakUnit: String
+    /// A tile's few words: the crown's name once earned, otherwise how far it got (`7H · 80%`, `HRV · USUAL`).
+    var label: String
+    /// Share of a fixed goal met, for the crowns that have one.
+    var progress: Double?
 
     var id: Kind { kind }
+}
+
+/// Your usual for a vital: the median of up to 30 earlier nights, and how far they spread.
+struct Usual {
+    let median: Double
+    /// Standard deviation of those nights.
+    let spread: Double
+    let nights: Int
+
+    /// Half a standard deviation either side, at least 1: the smallest change worth noting, so ordinary
+    /// night-to-night wobble stays inside it (Plews 2013; Buchheit 2014).
+    var range: ClosedRange<Double> {
+        let half = max(spread / 2, 1)
+        return (median - half)...(median + half)
+    }
+
+    /// Standard deviations above the median.
+    func deviations(_ value: Double) -> Double { (value - median) / max(spread, 1) }
 }
 
 enum Crowns {
@@ -25,6 +47,21 @@ enum Crowns {
     /// The nights before this one that set "your usual".
     static let baselineNights = 30
     static let minimumBaseline = 3
+    /// Two weeks of nights before your usual is settled; until then anything judged against it is provisional.
+    static let settledNights = 14
+
+    static func usual(before night: Summary.Night, in nights: [Summary.Night], value: KeyPath<Summary.Night, Double?>) -> Usual? {
+        let earlier = nights.filter { $0.startUnix < night.startUnix }.prefix(baselineNights).compactMap { $0[keyPath: value] }
+        guard earlier.count >= minimumBaseline else { return nil }
+        let mean = earlier.reduce(0, +) / Double(earlier.count)
+        let spread = (earlier.map { ($0 - mean) * ($0 - mean) }.reduce(0, +) / Double(earlier.count - 1)).squareRoot()
+        return Usual(median: VitalPoint.percentile(earlier, 0.5), spread: spread, nights: earlier.count)
+    }
+
+    /// Earlier nights your usual rests on: those with both resting heart rate and HRV, up to 30.
+    static func nightsLearned(before night: Summary.Night, in nights: [Summary.Night]) -> Int {
+        min(nights.filter { $0.startUnix < night.startUnix && $0.rhr != nil && $0.hrvMs != nil }.count, baselineNights)
+    }
 
     // MARK: Nights
 
@@ -32,45 +69,59 @@ enum Crowns {
     static func sleep(_ night: Summary.Night, in nights: [Summary.Night], asleep: @escaping (Summary.Night) -> Int?) -> Crown {
         let earned: (Summary.Night) -> Bool? = { asleep($0).map { $0 >= sleepGoal } }
         let seconds = asleep(night)
-        let estimated = night.asleepSeconds == nil && seconds != nil
-        return Crown(kind: .sleep, title: "7 hours asleep", earned: earned(night),
-                     detail: seconds.map { "\(Format.duration($0)) asleep\(estimated ? " · estimate" : "")" } ?? "Needs sleep stages",
-                     streak: nightStreak(from: night, in: nights, earned: earned), streakUnit: "night")
+        let estimate = night.asleepSeconds == nil && seconds != nil ? " · estimate" : ""
+        let progress = seconds.map { min(Double($0) / Double(sleepGoal), 1) }
+        let detail = seconds.map {
+            $0 >= sleepGoal ? "\(Format.duration($0)) asleep\(estimate)"
+                : "\(Format.duration($0)) · \(Format.duration(sleepGoal - $0)) short\(estimate)"
+        } ?? "Needs sleep stages"
+        return Crown(kind: .sleep, title: "7 hours asleep", earned: earned(night), detail: detail,
+                     streak: nightStreak(from: night, in: nights, earned: earned), streakUnit: "night",
+                     label: progress.map { $0 >= 1 ? "7H" : "7H · \(Int(($0 * 100).rounded(.down)))%" } ?? "7H · —",
+                     progress: progress)
     }
 
     static func hrv(_ night: Summary.Night, in nights: [Summary.Night]) -> Crown {
-        baselineCrown(.hrv, title: "HRV above usual", night: night, in: nights, value: \.hrvMs, unit: "ms", beats: >)
+        baselineCrown(.hrv, title: "HRV above usual", name: "HRV", night: night, in: nights, value: \.hrvMs, unit: "ms", higherIsBetter: true)
     }
 
     static func restingHR(_ night: Summary.Night, in nights: [Summary.Night]) -> Crown {
-        baselineCrown(.restingHR, title: "Resting HR below usual", night: night, in: nights, value: \.rhr, unit: "bpm", beats: <)
+        baselineCrown(.restingHR, title: "Resting HR below usual", name: "RESTING HR", night: night, in: nights, value: \.rhr,
+                      unit: "bpm", higherIsBetter: false)
     }
 
-    /// Your usual is the median of up to 30 earlier nights, so one odd night doesn't move it.
-    private static func baselineCrown(_ kind: Crown.Kind, title: String, night: Summary.Night, in nights: [Summary.Night],
-                                      value: KeyPath<Summary.Night, Double?>, unit: String,
-                                      beats: @escaping (Double, Double) -> Bool) -> Crown {
-        func usual(before night: Summary.Night) -> Double? {
-            let earlier = nights.filter { $0.startUnix < night.startUnix }.prefix(baselineNights).compactMap { $0[keyPath: value] }
-            return earlier.count >= minimumBaseline ? VitalPoint.percentile(earlier, 0.5) : nil
-        }
+    /// Earned only past your usual range, not just past the median, so a night's ordinary wobble neither wins nor loses it.
+    private static func baselineCrown(_ kind: Crown.Kind, title: String, name: String, night: Summary.Night, in nights: [Summary.Night],
+                                      value: KeyPath<Summary.Night, Double?>, unit: String, higherIsBetter: Bool) -> Crown {
         let earned: (Summary.Night) -> Bool? = { night in
-            guard let reading = night[keyPath: value], let usual = usual(before: night) else { return nil }
-            return beats(reading, usual)
+            guard let reading = night[keyPath: value], let usual = usual(before: night, in: nights, value: value) else { return nil }
+            return higherIsBetter ? reading > usual.range.upperBound : reading < usual.range.lowerBound
         }
         let detail: String
+        let label: String
         if let reading = night[keyPath: value] {
-            if let usual = usual(before: night) {
-                detail = "\(Format.number(reading)) \(unit) · usual \(Format.number(usual))"
+            if let usual = usual(before: night, in: nights, value: value) {
+                let range = usual.range
+                let gap = Format.number(abs(reading - usual.median))
+                if range.contains(reading) {
+                    detail = "\(Format.number(reading)) \(unit) · within your usual \(Format.number(range.lowerBound))–\(Format.number(range.upperBound))"
+                    label = "\(name) · USUAL"
+                } else {
+                    let above = reading > range.upperBound
+                    detail = "\(Format.number(reading)) \(unit) · \(gap) \(above ? "above" : "below") usual \(Format.number(usual.median))"
+                    label = above == higherIsBetter ? name : "\(name) · \(above ? "HIGH" : "LOW")"
+                }
             } else {
                 let earlier = nights.filter { $0.startUnix < night.startUnix && $0[keyPath: value] != nil }.count
                 detail = "\(Format.number(reading)) \(unit) · usual after \(minimumBaseline) nights (\(earlier) so far)"
+                label = "\(name) · —"
             }
         } else {
             detail = "Not recorded that night"
+            label = "\(name) · —"
         }
         return Crown(kind: kind, title: title, earned: earned(night), detail: detail,
-                     streak: nightStreak(from: night, in: nights, earned: earned), streakUnit: "night")
+                     streak: nightStreak(from: night, in: nights, earned: earned), streakUnit: "night", label: label)
     }
 
     /// `nights` newest first; a night the ring missed ends the run.
@@ -107,6 +158,7 @@ enum Crowns {
             "\(count.formatted(.number.precision(.fractionLength(0)))) of \(goal)\(today && earned != true ? " so far" : "")"
         } ?? "No steps counted"
         return Crown(kind: .steps, title: "\(goal) steps", earned: today && earned != true ? nil : earned,
-                     detail: detail, streak: streak, streakUnit: "day")
+                     detail: detail, streak: streak, streakUnit: "day", label: "STEPS",
+                     progress: count.map { min($0 / stepGoal, 1) })
     }
 }

@@ -323,17 +323,21 @@ extension View {
 /// The ring around a night's score.
 struct ScoreRing: View {
     let score: Double
-    var size: CGFloat = 72
+    var size: CGFloat = 112
 
     var body: some View {
+        let line = size / 12
         ZStack {
-            Circle().stroke(Theme.border1, lineWidth: 5)
+            Circle().stroke(Theme.track, lineWidth: line)
             Circle().trim(from: 0, to: min(max(score / 100, 0), 1))
-                .stroke(Theme.text1, style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                .stroke(Theme.text1, style: StrokeStyle(lineWidth: line, lineCap: .round))
                 .rotationEffect(.degrees(-90))
-            Text(Format.number(score)).font(.mono(24, weight: .light, relativeTo: .title2)).foregroundStyle(Theme.text1)
+            VStack(spacing: 2) {
+                Text(Format.number(score)).font(.mono(size * 0.33, weight: .light, relativeTo: .largeTitle)).foregroundStyle(Theme.text1)
+                Text("of 100").font(.mono(11, relativeTo: .caption2)).foregroundStyle(Theme.text2)
+            }
         }
-        .padding(2.5)
+        .padding(line / 2)
         .frame(width: size, height: size)
         .accessibilityElement()
         .accessibilityLabel("Sleep score")

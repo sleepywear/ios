@@ -18,7 +18,7 @@ open_oura and open_health · **License:** AGPL-3.0
 - Use an existing pairing key
 - Sync the ring's history into a local SQLite database
 - Factory-reset the ring, or forget it on this iPhone
-- Sleep: night summary, stages when the ring reports them, vitals through the night, movement, a detail screen for each vital, week and month; pinch to zoom the time charts
+- Sleep: a score out of 100 from four measured rows (time asleep, staying asleep, resting heart rate, HRV), crowns with their own screen (streaks, this week's steps, bests), night summary, stages when the ring reports them, vitals through the night, movement, a detail screen for each vital, week and month; pinch to zoom the time charts
 - Heart: latest reading, hourly range over 24 hours, the last day's heart rate, HRV, blood oxygen and movement, the raw pulse waveform, nightly resting HR and HRV trends
 - Activity: estimated steps, energy, intensity through the day
 - Ring: battery history, a switch for each measurement the ring can run, and a raw data browser (every event type, decoded fields, SQLite and research CSV export)

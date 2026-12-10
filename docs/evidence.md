@@ -22,6 +22,8 @@ each vital's detail screen. Citations and DOIs are in `Sleepywear/Data/Sources.s
 | Active minutes | 15-min buckets with mean MET ≥ 2.5 | Minutes at ≥ 3 MET | Piercy 2018 |
 | Body figures | Core default (30 y, M, 178 cm, 75 kg), no way to change | Settings › You writes the core's `profile.json` | — |
 | Restless stretches | Every 30-s window with ≥ 5 s motion | Two or more such windows in a row (our threshold, labelled as such) | Smith 2018 (no standard exists) |
+| Sleep score | Ring's own score, shown when the ring staged the night | sleepywear's: time asleep 40 × min(asleep / 7 h, 1), staying asleep 20 × share of time in bed asleep, resting HR and HRV 10 ± 5 per SD from your usual (0–20); stages left out; provisional under 14 nights | Watson 2015; Ohayon 2017; Plews 2013; Buchheit 2014 |
+| HRV and resting HR crowns | Beat the median of earlier nights | Clear median ± max(0.5 SD, 1) of up to 30 earlier nights | Plews 2013; Buchheit 2014 (smallest worthwhile change) |
 | Pulse waveform | Raw minus a 1-s moving average, upside down, 150 Hz assumed | Zero-phase Butterworth 0.5–15 Hz; turned so the steeper slope rises; rate timed per burst; noisy bursts flagged by skewness | Wolling 2021; Goda 2024; Jerve 2024; Elgendi 2016 |
 
 Activity is recounted in Swift from `activity_information` (one MET a minute). Each event's
