@@ -107,6 +107,35 @@ struct SettingsSheet: View {
                         .padding(.horizontal, 16)
                         .cardSurface()
                     }
+                    if !store.isDemo && HealthSync.isAvailable {
+                        section("APPLE HEALTH") {
+                            VStack(alignment: .leading, spacing: 0) {
+                                Toggle(isOn: Binding(get: { store.writesToHealth }, set: { store.writesToHealth = $0 })) {
+                                    HStack {
+                                        Text("Write to Apple Health").font(.body).foregroundStyle(Theme.text1)
+                                        Spacer(minLength: 8)
+                                        Eyebrow(store.writesToHealth ? "ON" : "OFF", color: Theme.text1).accessibilityHidden(true)
+                                    }
+                                }
+                                .tint(Theme.text1)
+                                .frame(minHeight: 52)
+                                if store.writesToHealth {
+                                    if let problem = store.healthProblem {
+                                        Text(problem).font(.footnote).foregroundStyle(Theme.danger)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                    } else {
+                                        ValueRow("Updated", value: store.healthWrittenAt.map(Format.clock) ?? "After next sync")
+                                    }
+                                }
+                                Text("After every sync, your sleep and its stages, heart rate, resting heart rate, blood oxygen, breathing, steps, active energy and distance go to Health. sleepywear reads nothing from Health. HRV isn't written: the ring measures RMSSD, and Health only holds SDNN.")
+                                    .font(.footnote).foregroundStyle(Theme.text2)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .padding(.top, 6).padding(.bottom, 14)
+                            }
+                            .padding(.horizontal, 16)
+                            .cardSurface()
+                        }
+                    }
                     if !store.isDemo {
                         section("YOU") { BodyProfileEditor() }
                     }

@@ -34,6 +34,8 @@ targets:
         com.apple.developer.icloud-container-identifiers: [iCloud.com.jonathanng.sleepywear]
         com.apple.developer.icloud-services: [CloudKit, CloudDocuments]
         com.apple.developer.ubiquity-container-identifiers: [iCloud.com.jonathanng.sleepywear]
+        com.apple.developer.healthkit: true
+        com.apple.developer.healthkit.access: []
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.jonathanng.sleepywear
@@ -46,6 +48,7 @@ targets:
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: true
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait
         INFOPLIST_KEY_NSFaceIDUsageDescription: "sleepywear asks for Face ID before showing your ring's pairing key."
+        INFOPLIST_KEY_NSHealthUpdateUsageDescription: "sleepywear writes your sleep, heart rate, blood oxygen, breathing and activity from the ring to Apple Health, if you turn it on in Settings."
         INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription: "sleepywear connects to your ring over Bluetooth to pair with it and read your data. Nothing leaves this iPhone."
         TARGETED_DEVICE_FAMILY: 1
         CODE_SIGN_STYLE: Automatic
