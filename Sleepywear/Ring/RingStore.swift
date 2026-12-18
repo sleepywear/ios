@@ -1,5 +1,6 @@
 import BackgroundTasks
 import Foundation
+import HealthKit
 import Observation
 import OuraCore
 import SleepywearCore
@@ -133,6 +134,17 @@ final class RingStore {
     /// Where the folder was last written, and when; nil until it has been.
     private(set) var exportFolder: (url: URL, at: Date)?
     private(set) var exportFolderProblem: String?
+    /// Whether nights and days are written to Apple Health after each sync (see `HealthSync`).
+    /// Switched on only from `HealthAccessView`, which says what is written before Health asks.
+    private(set) var writesToHealth = UserDefaults.standard.bool(forKey: RingStore.healthDefaultsKey) {
+        didSet { UserDefaults.standard.set(writesToHealth, forKey: Self.healthDefaultsKey) }
+    }
+    /// When Health was last written; nil until it has been, or after it was switched back on.
+    private(set) var healthWrittenAt = UserDefaults.standard.object(forKey: RingStore.healthWrittenAtDefaultsKey) as? Date {
+        didSet { UserDefaults.standard.set(healthWrittenAt, forKey: Self.healthWrittenAtDefaultsKey) }
+    }
+    private(set) var healthProblem: String?
+    private(set) var isWritingHealth = false
     /// True while the phone is still looking for the ring, the one stage that can be abandoned safely.
     private(set) var isSearching = false
     private var currentLink: RingLink?
@@ -156,6 +168,8 @@ final class RingStore {
     private static let backupDefaultsKey = "cloud.backupOn"
     private static let backgroundSyncDefaultsKey = "sync.background"
     private static let exportFolderDefaultsKey = "export.folder"
+    private static let healthDefaultsKey = "health.write"
+    private static let healthWrittenAtDefaultsKey = "health.writtenAt"
     private static let searchingStage = "Looking for your ring…"
 
     /// Size of the database and its write-ahead log on this iPhone.
@@ -256,6 +270,46 @@ final class RingStore {
         Haptics.success()
         Task { await backUpToCloud() }
         Task { await updateExportFolder() }
+        Task { await writeToHealth() }
+    }
+
+    /// Writes what changed since the last write to Apple Health, when it's switched on.
+    func writeToHealth() async {
+        guard writesToHealth, !isDemo, !isWritingHealth, let data else { return }
+        isWritingHealth = true
+        defer { isWritingHealth = false }
+        // Two days back, so a night the ring finishes analysing later, or a day still counting, is rewritten.
+        let since = healthWrittenAt?.addingTimeInterval(-2 * 24 * 3600) ?? .distantPast
+        do {
+            try await HealthSync.write(data, since: since)
+            healthWrittenAt = .now
+            healthProblem = nil
+        } catch let error as HKError where error.code == .errorDatabaseInaccessible {
+            // Health can't be written while the iPhone is locked, as in a background sync; the next sync catches up.
+        } catch {
+            healthProblem = "Couldn't write to Health: \(error.localizedDescription)"
+        }
+    }
+
+    /// Asks for access, then writes the whole history: whatever sleepywear wrote before is replaced.
+    /// Sample data never reaches Health; the switch still turns on, so the flow can be tried.
+    func startWritingToHealth() async {
+        do {
+            try await HealthSync.requestAccess()
+        } catch {
+            healthProblem = "Couldn't ask for Health access: \(error.localizedDescription)"
+            return
+        }
+        healthProblem = nil
+        healthWrittenAt = nil
+        writesToHealth = true
+        await writeToHealth()
+    }
+
+    /// Stops writing. What's already in Health stays there; Health is where it's deleted.
+    func stopWritingToHealth() {
+        writesToHealth = false
+        healthProblem = nil
     }
 
     /// Rewrites the export folder from the data on screen, when it's switched on.

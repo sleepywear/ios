@@ -107,6 +107,25 @@ struct SettingsSheet: View {
                         .padding(.horizontal, 16)
                         .cardSurface()
                     }
+                    if HealthSync.isAvailable {
+                        section("APPLE HEALTH") {
+                            NavigationLink {
+                                HealthAccessView()
+                            } label: {
+                                HStack {
+                                    Text("Write to Apple Health").font(.body).foregroundStyle(Theme.text1)
+                                    Spacer(minLength: 8)
+                                    Eyebrow(store.writesToHealth ? "ON" : "OFF", color: Theme.text1)
+                                    Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.text3)
+                                }
+                                .frame(minHeight: 52)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .padding(.horizontal, 16)
+                            .cardSurface()
+                        }
+                    }
                     if !store.isDemo {
                         section("YOU") { BodyProfileEditor() }
                     }
