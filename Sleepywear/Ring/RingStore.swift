@@ -135,18 +135,16 @@ final class RingStore {
     private(set) var exportFolder: (url: URL, at: Date)?
     private(set) var exportFolderProblem: String?
     /// Whether nights and days are written to Apple Health after each sync (see `HealthSync`).
-    var writesToHealth = UserDefaults.standard.bool(forKey: RingStore.healthDefaultsKey) {
-        didSet {
-            UserDefaults.standard.set(writesToHealth, forKey: Self.healthDefaultsKey)
-            if writesToHealth { Task { await startWritingToHealth() } }
-        }
+    /// Switched on only from `HealthAccessView`, which says what is written before Health asks.
+    private(set) var writesToHealth = UserDefaults.standard.bool(forKey: RingStore.healthDefaultsKey) {
+        didSet { UserDefaults.standard.set(writesToHealth, forKey: Self.healthDefaultsKey) }
     }
     /// When Health was last written; nil until it has been, or after it was switched back on.
     private(set) var healthWrittenAt = UserDefaults.standard.object(forKey: RingStore.healthWrittenAtDefaultsKey) as? Date {
         didSet { UserDefaults.standard.set(healthWrittenAt, forKey: Self.healthWrittenAtDefaultsKey) }
     }
     private(set) var healthProblem: String?
-    private var isWritingHealth = false
+    private(set) var isWritingHealth = false
     /// True while the phone is still looking for the ring, the one stage that can be abandoned safely.
     private(set) var isSearching = false
     private var currentLink: RingLink?
@@ -294,15 +292,24 @@ final class RingStore {
     }
 
     /// Asks for access, then writes the whole history: whatever sleepywear wrote before is replaced.
-    private func startWritingToHealth() async {
-        healthWrittenAt = nil
+    /// Sample data never reaches Health; the switch still turns on, so the flow can be tried.
+    func startWritingToHealth() async {
         do {
             try await HealthSync.requestAccess()
         } catch {
             healthProblem = "Couldn't ask for Health access: \(error.localizedDescription)"
             return
         }
+        healthProblem = nil
+        healthWrittenAt = nil
+        writesToHealth = true
         await writeToHealth()
+    }
+
+    /// Stops writing. What's already in Health stays there; Health is where it's deleted.
+    func stopWritingToHealth() {
+        writesToHealth = false
+        healthProblem = nil
     }
 
     /// Rewrites the export folder from the data on screen, when it's switched on.

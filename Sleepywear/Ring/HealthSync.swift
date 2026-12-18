@@ -36,6 +36,11 @@ enum HealthSync {
         try await store.requestAuthorization(toShare: types, read: [])
     }
 
+    /// True once every type was refused. iOS shows its sheet only once, so the way back is the Settings app.
+    nonisolated static var isDenied: Bool {
+        types.allSatisfy { store.authorizationStatus(for: $0) == .sharingDenied }
+    }
+
     /// Replaces sleepywear's samples starting at or after `since` with ones made from `data`.
     nonisolated static func write(_ data: RingData, since: Date) async throws {
         let allowed = types.filter { store.authorizationStatus(for: $0) == .sharingAuthorized }
