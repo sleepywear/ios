@@ -30,6 +30,10 @@ jobs:
         run: |
           cargo llvm-cov --locked --lcov --output-path lcov.info
           cargo test --locked --doc
+      # The Codecov CLI's test-results-parser does not build on Python 3.15.
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
       - name: Upload Rust core coverage
         uses: codecov/codecov-action@v5
         with:
