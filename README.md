@@ -1,16 +1,41 @@
-# sleepywear
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/sleepywear/sleepywear.github.io/da37b2ec1f32b7f97211bd70e35d68c329cf57bc/public/brand/dark/horizontal-480.png" />
+    <img src="https://raw.githubusercontent.com/sleepywear/sleepywear.github.io/da37b2ec1f32b7f97211bd70e35d68c329cf57bc/public/brand/light/horizontal-480.png" width="300" alt="sleepywear" />
+  </picture>
+</h1>
 
-The iOS app for sleepywear: it pairs with a wearable and reads its data straight over
-Bluetooth. The first supported wearable is the Oura ring.
-No account, no cloud: the pairing key and the data stay on the iPhone.
+<p align="center">
+  <a href="https://github.com/sleepywear/ios/actions/workflows/ci.yml"><img src="https://github.com/sleepywear/ios/actions/workflows/ci.yml/badge.svg?branch=dev" alt="iOS build and Rust tests" /></a>
+  <a href="https://codecov.io/gh/sleepywear/ios"><img src="https://img.shields.io/codecov/c/github/sleepywear/ios/dev?label=Rust%20core" alt="Rust core coverage" /></a>
+  <a href="https://github.com/sleepywear/ios/releases/latest"><img src="https://img.shields.io/github/v/release/sleepywear/ios?sort=semver" alt="Latest source release" /></a>
+  <a href="https://github.com/sleepywear/ios/blob/dev/LICENSE"><img src="https://img.shields.io/badge/License-AGPL_v3-blue.svg" alt="AGPL v3 license" /></a>
+  <a href="https://sleepywear.vercel.app"><img src="https://img.shields.io/badge/docs-sleepywear.vercel.app-blue" alt="sleepywear guides" /></a>
+</p>
 
-Part of the sleepypod family; it shares sleepypod's design language (palette, IBM Plex
-Mono eyebrows, grouped cards, Liquid Glass chrome).
+Read your Oura ring over Bluetooth on your iPhone. Explore sleep, heart rate and activity
+with sample data, or pair your own ring. No account is required.
 
-**Docs:** [sleepywear.vercel.app](https://sleepywear.vercel.app) · **Ring library:**
-[sleepywear/open-oura](https://github.com/sleepywear/open-oura) and
-[sleepywear/open-health](https://github.com/sleepywear/open-health), forks of Th0rgal's
-open_oura and open_health · **License:** AGPL-3.0
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/sleepywear/sleepywear.github.io/da37b2ec1f32b7f97211bd70e35d68c329cf57bc/public/media/ios-sleep-dark.png" />
+    <img src="https://raw.githubusercontent.com/sleepywear/sleepywear.github.io/da37b2ec1f32b7f97211bd70e35d68c329cf57bc/public/media/ios-sleep-light.png" width="29%" alt="sleepywear Sleep tab with sample data" />
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/sleepywear/sleepywear.github.io/da37b2ec1f32b7f97211bd70e35d68c329cf57bc/public/media/ios-heart-dark.png" />
+    <img src="https://raw.githubusercontent.com/sleepywear/sleepywear.github.io/da37b2ec1f32b7f97211bd70e35d68c329cf57bc/public/media/ios-heart-light.png" width="29%" alt="sleepywear Heart tab with sample data" />
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/sleepywear/sleepywear.github.io/da37b2ec1f32b7f97211bd70e35d68c329cf57bc/public/media/ios-ring-dark.png" />
+    <img src="https://raw.githubusercontent.com/sleepywear/sleepywear.github.io/da37b2ec1f32b7f97211bd70e35d68c329cf57bc/public/media/ios-ring-light.png" width="29%" alt="sleepywear Ring tab with sample data" />
+  </picture>
+</p>
+
+<p align="center"><sub>Sleep, Heart and Ring with sample data.</sub></p>
+
+The app uses [open-oura](https://github.com/sleepywear/open-oura) and
+[open-health](https://github.com/sleepywear/open-health), sleepywear's forks of
+Th0rgal's Rust libraries. It shares sleepypod's design language.
 
 ## Status
 
