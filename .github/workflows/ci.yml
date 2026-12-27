@@ -15,12 +15,34 @@ concurrency:
 
 jobs:
   core:
+    permissions:
+      contents: read
+      id-token: write
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
-      - name: Rust tests
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: llvm-tools-preview
+      - uses: taiki-e/install-action@cargo-llvm-cov
+      - name: Rust tests and line coverage
         working-directory: core
-        run: cargo test --locked
+        run: |
+          cargo llvm-cov --locked --lcov --output-path lcov.info
+          cargo test --locked --doc
+      # The Codecov CLI's test-results-parser does not build on Python 3.15.
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Upload Rust core coverage
+        uses: codecov/codecov-action@v5
+        with:
+          use_oidc: true
+          use_pypi: true
+          disable_search: true
+          files: core/lcov.info
+          flags: rust
+          fail_ci_if_error: false
 
   build:
     runs-on: macos-26
