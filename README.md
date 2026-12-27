@@ -1,7 +1,7 @@
 <h1 align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/sleepywear/sleepywear.github.io/da37b2ec1f32b7f97211bd70e35d68c329cf57bc/public/brand/dark/horizontal-480.png" />
-    <img src="https://raw.githubusercontent.com/sleepywear/sleepywear.github.io/da37b2ec1f32b7f97211bd70e35d68c329cf57bc/public/brand/light/horizontal-480.png" width="300" alt="sleepywear" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://sleepywear.github.io/brand/dark/horizontal-480.png" />
+    <img src="https://sleepywear.github.io/brand/light/horizontal-480.png" width="300" alt="sleepywear" />
   </picture>
 </h1>
 
@@ -18,16 +18,16 @@ with sample data, or pair your own ring. No account is required.
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/sleepywear/sleepywear.github.io/da37b2ec1f32b7f97211bd70e35d68c329cf57bc/public/media/ios-sleep-dark.png" />
-    <img src="https://raw.githubusercontent.com/sleepywear/sleepywear.github.io/da37b2ec1f32b7f97211bd70e35d68c329cf57bc/public/media/ios-sleep-light.png" width="29%" alt="sleepywear Sleep tab with sample data" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://sleepywear.github.io/media/ios-sleep-dark.png" />
+    <img src="https://sleepywear.github.io/media/ios-sleep-light.png" width="29%" alt="sleepywear Sleep tab with sample data" />
   </picture>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/sleepywear/sleepywear.github.io/da37b2ec1f32b7f97211bd70e35d68c329cf57bc/public/media/ios-heart-dark.png" />
-    <img src="https://raw.githubusercontent.com/sleepywear/sleepywear.github.io/da37b2ec1f32b7f97211bd70e35d68c329cf57bc/public/media/ios-heart-light.png" width="29%" alt="sleepywear Heart tab with sample data" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://sleepywear.github.io/media/ios-heart-dark.png" />
+    <img src="https://sleepywear.github.io/media/ios-heart-light.png" width="29%" alt="sleepywear Heart tab with sample data" />
   </picture>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/sleepywear/sleepywear.github.io/da37b2ec1f32b7f97211bd70e35d68c329cf57bc/public/media/ios-ring-dark.png" />
-    <img src="https://raw.githubusercontent.com/sleepywear/sleepywear.github.io/da37b2ec1f32b7f97211bd70e35d68c329cf57bc/public/media/ios-ring-light.png" width="29%" alt="sleepywear Ring tab with sample data" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://sleepywear.github.io/media/ios-ring-dark.png" />
+    <img src="https://sleepywear.github.io/media/ios-ring-light.png" width="29%" alt="sleepywear Ring tab with sample data" />
   </picture>
 </p>
 
